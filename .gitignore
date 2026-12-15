@@ -1,0 +1,12 @@
+# secrets and local auth
+.env
+backend/.swiggy_auth.json
+backend/.mcp_cache.json
+.claude/settings.local.json
+
+# real patient data: never commit
+prescription_test*.pdf
+preprocessed/
+
+__pycache__/
+backend/rx/data/

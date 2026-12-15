@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swiggy Layout Base</title>
+<!-- Concept prototype for a private competition entry. Layout inspired by the Swiggy app; no Swiggy assets used. -->
+<style>
+  :root {
+    --orange: #FC8019; --ink: #02060C; --ink2: #02060CBF; --ink3: #02060C99;
+    --line: #E9E9EB; --bg: #F0F0F5; --green: #1BA672; --card: #fff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Helvetica Neue", Arial, sans-serif; background: #d9d9de; color: var(--ink); }
+  header.top { padding: 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: space-between; max-width: 1240px; margin: 0 auto; }
+  header.top h1 { font-size: 18px; }
+  header.top p { font-size: 13px; color: var(--ink2); }
+  button.toggle { background: var(--ink); color: #fff; border: 0; padding: 10px 16px; border-radius: 10px; font-weight: 700; cursor: pointer; }
+  .screens { display: flex; gap: 28px; justify-content: center; flex-wrap: wrap; padding: 8px 16px 40px; }
+  .screen-wrap h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--ink2); margin-bottom: 8px; text-align: center; }
+  .phone { width: 375px; max-width: calc(100vw - 32px); height: 780px; background: #fff; border-radius: 36px; border: 10px solid #111; overflow: hidden; position: relative; display: flex; flex-direction: column; }
+  .scroll { flex: 1; overflow-y: auto; scrollbar-width: none; }
+  .scroll::-webkit-scrollbar { display: none; }
+  .status { height: 28px; display: flex; justify-content: space-between; padding: 6px 20px 0; font-size: 12px; font-weight: 700; }
+
+  /* ---------- Home ---------- */
+  .addr { display: flex; justify-content: space-between; align-items: center; padding: 8px 16px; }
+  .addr .where b { font-size: 18px; display: flex; align-items: center; gap: 4px; }
+  .addr .where b::before { content: "➤"; color: var(--orange); transform: rotate(-45deg); display: inline-block; font-size: 14px; }
+  .addr .where span { font-size: 13px; color: var(--ink3); display: block; max-width: 230px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .avatar { width: 36px; height: 36px; border-radius: 50%; background: #e2e2e7; display: grid; place-items: center; font-weight: 700; color: var(--ink2); }
+  .search { margin: 8px 16px 12px; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; justify-content: space-between; color: var(--ink3); font-size: 15px; box-shadow: 0 2px 8px #0000000d; }
+  .search i { font-style: normal; color: var(--orange); }
+  .hero { margin: 0 16px 16px; height: 150px; border-radius: 16px; background: linear-gradient(120deg, #ffe9d6, #ffd0a8); display: flex; flex-direction: column; justify-content: center; padding: 18px; }
+  .hero b { font-size: 22px; font-weight: 800; }
+  .hero span { font-size: 13px; color: var(--ink2); margin-top: 4px; }
+  .sec { padding: 0 16px; margin: 18px 0 12px; font-size: 18px; font-weight: 800; }
+  .wom { display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, auto); gap: 10px 14px; overflow-x: auto; padding: 0 16px; scrollbar-width: none; }
+  .wom div { width: 76px; text-align: center; font-size: 12px; color: var(--ink2); }
+  .wom div::before { content: attr(data-e); display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; background: #f6f1ea; font-size: 34px; margin-bottom: 4px; }
+  .chains { display: flex; gap: 14px; overflow-x: auto; padding: 0 16px; scrollbar-width: none; }
+  .chain { min-width: 150px; }
+  .img { border-radius: 14px; background: linear-gradient(135deg, #c9a27a, #6b4b2e); position: relative; display: grid; place-items: center; font-size: 40px; overflow: hidden; }
+  .img .offer { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 10px 6px; background: linear-gradient(transparent, #000c); color: #fff; font-weight: 800; font-size: 15px; }
+  .chain .img { height: 110px; }
+  .name { font-weight: 700; font-size: 15px; margin-top: 6px; }
+  .meta { font-size: 13px; font-weight: 600; display: flex; gap: 4px; align-items: center; }
+  .star { background: var(--green); color: #fff; border-radius: 50%; width: 16px; height: 16px; font-size: 9px; display: inline-grid; place-items: center; }
+  .sub { font-size: 13px; color: var(--ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding: 0 16px 12px; scrollbar-width: none; }
+  .chips span { border: 1px solid var(--line); border-radius: 18px; padding: 7px 12px; font-size: 13px; white-space: nowrap; box-shadow: 0 1px 4px #0000000d; }
+  .list { padding: 0 16px 90px; }
+  .rcard { display: flex; gap: 14px; margin-bottom: 22px; }
+  .rcard .img { width: 120px; height: 150px; flex: none; }
+  .rcard .info { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+  .bnav { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); display: flex; justify-content: space-around; padding: 8px 0 14px; font-size: 11px; color: var(--ink3); }
+  .bnav div { text-align: center; }
+  .bnav div::before { content: attr(data-e); display: block; font-size: 20px; }
+  .bnav .on { color: var(--orange); font-weight: 700; }
+  .fab { position: absolute; right: 16px; bottom: 76px; background: var(--ink); color: #fff; border-radius: 22px; padding: 10px 16px; font-size: 13px; font-weight: 700; }
+
+  /* ---------- Menu ---------- */
+  .back { padding: 8px 16px; font-size: 20px; display: flex; justify-content: space-between; }
+  .rinfo { margin: 8px 16px; border-radius: 20px; padding: 16px; background: linear-gradient(#fff, #fff) padding-box, linear-gradient(#f0f0f5, #e2e2e7) border-box; border: 1px solid transparent; box-shadow: 0 8px 18px #00000014; }
+  .rinfo h3 { font-size: 22px; font-weight: 800; margin-bottom: 6px; }
+  .rinfo .orange { color: var(--orange); font-weight: 700; font-size: 13px; text-decoration: underline; }
+  .rinfo hr { border: 0; border-top: 1px solid var(--line); margin: 10px 0; }
+  .deals { display: flex; gap: 10px; overflow-x: auto; padding: 12px 16px; scrollbar-width: none; }
+  .deals div { min-width: 220px; border: 1px solid var(--line); border-radius: 14px; padding: 12px; font-size: 13px; }
+  .deals b { display: block; font-size: 15px; }
+  .vegbar { display: flex; gap: 8px; padding: 4px 16px 12px; }
+  .vegbar span { border: 1px solid var(--line); border-radius: 18px; padding: 6px 12px; font-size: 13px; }
+  .menu-sec { padding: 14px 16px 4px; font-size: 18px; font-weight: 800; border-top: 12px solid var(--bg); }
+  .item { display: flex; gap: 12px; padding: 16px; border-bottom: 1px solid var(--line); }
+  .item .txt { flex: 1; min-width: 0; }
+  .veg { width: 14px; height: 14px; border: 1.5px solid var(--green); display: inline-grid; place-items: center; border-radius: 3px; }
+  .veg::after { content: ""; width: 6px; height: 6px; background: var(--green); border-radius: 50%; }
+  .item h4 { font-size: 16px; margin: 4px 0 2px; }
+  .item .price { font-weight: 700; font-size: 15px; }
+  .item .desc { font-size: 13px; color: var(--ink3); margin-top: 6px; }
+  .item .pic { width: 130px; flex: none; position: relative; }
+  .item .pic .img { height: 120px; font-size: 44px; background: linear-gradient(135deg, #f3d7b6, #c98c54); }
+  .add { position: absolute; left: 50%; bottom: -12px; transform: translateX(-50%); background: #fff; color: var(--green); font-weight: 800; border: 1px solid var(--line); border-radius: 8px; padding: 8px 26px; box-shadow: 0 3px 8px #0000001f; font-size: 15px; }
+  .cartbar { position: absolute; left: 12px; right: 12px; bottom: 12px; background: var(--green); color: #fff; border-radius: 12px; padding: 12px 16px; display: flex; justify-content: space-between; font-weight: 700; font-size: 14px; }
+  .browse { position: absolute; right: 16px; bottom: 74px; background: var(--ink); color: #fff; border-radius: 50%; width: 58px; height: 58px; display: grid; place-items: center; font-size: 11px; font-weight: 700; text-align: center; }
+
+  /* ---------- Cart ---------- */
+  .cart { background: var(--bg); }
+  .box { background: #fff; margin: 12px; border-radius: 16px; padding: 14px; }
+  .box h5 { font-size: 15px; font-weight: 800; margin-bottom: 10px; }
+  .crow { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; font-size: 14px; }
+  .qty { border: 1px solid var(--line); border-radius: 8px; color: var(--green); font-weight: 800; padding: 4px 10px; letter-spacing: 6px; }
+  .sugg { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; }
+  .sugg div { min-width: 110px; font-size: 12px; }
+  .sugg .img { height: 80px; font-size: 30px; background: #f6f1ea; margin-bottom: 4px; }
+  .bill .crow { padding: 4px 0; color: var(--ink2); }
+  .bill .total { color: var(--ink); font-weight: 800; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 10px; }
+  .paybar { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); padding: 12px 16px 16px; }
+  .paybar .to { font-size: 12px; color: var(--ink3); margin-bottom: 8px; }
+  .paybar button { width: 100%; background: var(--green); color: #fff; border: 0; border-radius: 12px; padding: 14px; font-weight: 800; font-size: 15px; }
+
+  /* ---------- Planning slots ---------- */
+  body.slots [data-slot] { outline: 2px dashed #7b2ff7; outline-offset: -2px; }
+  /* floating bars are already absolute; only give static blocks a positioning context */
+  body.slots [data-slot]:not(.fab):not(.browse):not(.cartbar):not(.bnav):not(.paybar) { position: relative; }
+  body.slots [data-slot]::after { content: attr(data-slot); position: absolute; top: 2px; left: 2px; background: #7b2ff7; color: #fff; font: 700 11px/1 Arial, sans-serif; padding: 3px 5px; border-radius: 4px; z-index: 5; pointer-events: none; }
+  .legend { display: none; max-width: 1240px; margin: 0 auto; padding: 0 16px 40px; font-size: 13px; line-height: 1.6; }
+  body.slots .legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+  .legend b { color: #7b2ff7; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Mom Mode: Swiggy-style base layout</h1>
+    <p>Concept prototype · inspired by the Swiggy app layout · placeholder data · private competition entry</p>
+  </div>
+  <button class="toggle" onclick="document.body.classList.toggle('slots')">Show / hide planning slots</button>
+</header>
+
+<div class="screens">
+  <!-- ================= HOME ================= -->
+  <div class="screen-wrap">
+    <h2>1 · Food home</h2>
+    <div class="phone">
+      <div class="status"><span>9:41</span><span>●●● ▮</span></div>
+      <div class="scroll">
+        <div class="addr" data-slot="H1">
+          <div class="where"><b>Hostel ▾</b><span>Hall 4, Room 212, Campus Road, Kharagpur</span></div>
+          <div class="avatar">S</div>
+        </div>
+        <div class="search" data-slot="H2">Search for “Khichdi” <i>🎙</i></div>
+        <div class="hero" data-slot="H3"><b>FLAT ₹125 OFF</b><span>Offer banner carousel</span></div>
+        <div data-slot="H4">
+          <div class="sec">What's on your mind?</div>
+          <div class="wom">
+            <div data-e="🍛">Khichdi</div><div data-e="🍲">Soup</div><div data-e="🍚">Curd Rice</div><div data-e="🥟">Idli</div>
+            <div data-e="🥗">Salad</div><div data-e="🍜">Noodles</div><div data-e="🥤">Juice</div><div data-e="🍌">Fruits</div>
+            <div data-e="🍕">Pizza</div><div data-e="🍔">Burger</div><div data-e="🍗">Biryani</div><div data-e="🍰">Cake</div>
+          </div>
+        </div>
+        <div data-slot="H5">
+          <div class="sec">Top restaurant chains near you</div>
+          <div class="chains">
+            <div class="chain"><div class="img">🍲<div class="offer">20% OFF UPTO ₹50</div></div><div class="name">Homely Kitchen</div><div class="meta"><span class="star">★</span>4.4 • 25-30 mins</div><div class="sub">North Indian, Thalis</div></div>
+            <div class="chain"><div class="img">🥟<div class="offer">ITEMS AT ₹99</div></div><div class="name">South Tiffins</div><div class="meta"><span class="star">★</span>4.3 • 20-25 mins</div><div class="sub">South Indian</div></div>
+            <div class="chain"><div class="img">🥣<div class="offer">₹75 OFF ABOVE ₹249</div></div><div class="name">Soup Story</div><div class="meta"><span class="star">★</span>4.2 • 30-35 mins</div><div class="sub">Soups, Healthy</div></div>
+          </div>
+        </div>
+        <div data-slot="H6">
+          <div class="sec">Restaurants to explore</div>
+          <div class="chips"><span>Filter ⚙</span><span>Sort by ▾</span><span>Fast Delivery</span><span>Ratings 4.0+</span><span>Pure Veg</span><span>Offers</span></div>
+        </div>
+        <div class="list" data-slot="H7">
+          <div class="rcard"><div class="img">🍛<div class="offer">ITEMS AT ₹129</div></div><div class="info"><div class="name">Annapurna Bhojanalaya</div><div class="meta"><span class="star">★</span>4.5 • 20-25 mins</div><div class="sub">North Indian, Home style</div><div class="sub">Campus Gate • 1.2 km</div></div></div>
+          <div class="rcard"><div class="img">🍚<div class="offer">FREE DELIVERY</div></div><div class="info"><div class="name">Madras Cafe</div><div class="meta"><span class="star">★</span>4.3 • 25-30 mins</div><div class="sub">South Indian, Curd Rice</div><div class="sub">Market Road • 2.0 km</div></div></div>
+          <div class="rcard"><div class="img">🍜<div class="offer">40% OFF UPTO ₹80</div></div><div class="info"><div class="name">Wok Express</div><div class="meta"><span class="star">★</span>4.1 • 30-35 mins</div><div class="sub">Chinese, Asian</div><div class="sub">Tech Market • 2.6 km</div></div></div>
+        </div>
+      </div>
+      <div class="fab" data-slot="H9">Floating button</div>
+      <nav class="bnav" data-slot="H8">
+        <div data-e="🏠">Home</div><div class="on" data-e="🍽">Food</div><div data-e="🛒">Instamart</div><div data-e="🍷">Dineout</div><div data-e="↻">Reorder</div>
+      </nav>
+    </div>
+  </div>
+
+  <!-- ================= MENU ================= -->
+  <div class="screen-wrap">
+    <h2>2 · Restaurant menu</h2>
+    <div class="phone">
+      <div class="status"><span>9:41</span><span>●●● ▮</span></div>
+      <div class="scroll">
+        <div class="back"><span>←</span><span>🔍 ⋮</span></div>
+        <div class="rinfo" data-slot="M1">
+          <h3>Annapurna Bhojanalaya</h3>
+          <div class="meta"><span class="star">★</span>4.5 (2.1K+ ratings) • ₹200 for two</div>
+          <div class="orange">North Indian, Home style</div>
+          <hr>
+          <div class="sub">● Outlet&nbsp; Campus Gate ▾</div>
+          <div class="sub">● 20-25 mins</div>
+        </div>
+        <div class="deals" data-slot="M2">
+          <div><b>Flat ₹50 off</b>USE SWIGGY50</div>
+          <div><b>Free delivery</b>On orders above ₹199</div>
+        </div>
+        <div class="vegbar" data-slot="M3"><span>🟢 Veg</span><span>🔴 Non-veg</span><span>Bestseller</span></div>
+        <div data-slot="M4">
+          <div class="menu-sec">Recommended (6)</div>
+          <div class="item"><div class="txt"><span class="veg"></span><h4>Moong Dal Khichdi</h4><div class="price">₹149</div><div class="desc">Rice and yellow moong dal cooked soft with ghee and a little cumin.</div></div><div class="pic"><div class="img">🍛</div><span class="add">ADD</span></div></div>
+          <div class="item"><div class="txt"><span class="veg"></span><h4>Curd Rice</h4><div class="price">₹119</div><div class="desc">Soft rice mixed with fresh curd, tempered with mustard and curry leaves.</div></div><div class="pic"><div class="img">🍚</div><span class="add">ADD</span></div></div>
+          <div class="item"><div class="txt"><span class="veg"></span><h4>Tomato Soup</h4><div class="price">₹99</div><div class="desc">Clear, light tomato soup.</div></div><div class="pic"><div class="img">🍲</div><span class="add">ADD</span></div></div>
+          <div class="menu-sec">Thalis (4)</div>
+          <div class="item"><div class="txt"><span class="veg"></span><h4>Mini Thali</h4><div class="price">₹179</div><div class="desc">Dal, sabzi, 2 roti, rice, salad.</div></div><div class="pic"><div class="img">🍱</div><span class="add">ADD</span></div></div>
+        </div>
+        <div style="height:90px"></div>
+      </div>
+      <div class="browse" data-slot="M5">MENU</div>
+      <div class="cartbar" data-slot="M6"><span>2 items added</span><span>View Cart 🛍</span></div>
+    </div>
+  </div>
+
+  <!-- ================= CART ================= -->
+  <div class="screen-wrap">
+    <h2>3 · Cart</h2>
+    <div class="phone">
+      <div class="status"><span>9:41</span><span>●●● ▮</span></div>
+      <div class="scroll cart">
+        <div class="back" style="background:#fff"><span>← Annapurna Bhojanalaya</span><span></span></div>
+        <div class="box" data-slot="C1">
+          <div class="crow"><span><span class="veg"></span> Moong Dal Khichdi</span><span class="qty">−1+</span><b>₹149</b></div>
+          <div class="crow"><span><span class="veg"></span> Curd Rice</span><span class="qty">−1+</span><b>₹119</b></div>
+          <div class="crow sub">+ Add more items &nbsp;·&nbsp; ✎ Add cooking requests</div>
+        </div>
+        <div class="box" data-slot="C2">
+          <h5>Complete your meal with</h5>
+          <div class="sugg"><div><div class="img">🥥</div>Coconut Water ₹49</div><div><div class="img">🥤</div>Buttermilk ₹39</div><div><div class="img">🍌</div>Banana ₹30</div></div>
+        </div>
+        <div class="box" data-slot="C3">
+          <h5>Savings corner</h5>
+          <div class="crow"><span>🏷 Apply coupon</span><span>›</span></div>
+        </div>
+        <div class="box bill" data-slot="C4">
+          <h5>Bill details</h5>
+          <div class="crow"><span>Item total</span><span>₹268</span></div>
+          <div class="crow"><span>Delivery fee | 1.2 km</span><span>₹25</span></div>
+          <div class="crow"><span>Platform fee</span><span>₹10</span></div>
+          <div class="crow"><span>GST & restaurant charges</span><span>₹15</span></div>
+          <div class="crow total"><span>To pay</span><span>₹318</span></div>
+        </div>
+        <div style="height:130px"></div>
+      </div>
+      <div class="paybar" data-slot="C5">
+        <div class="to">📍 Delivering to <b>Hostel</b> · Hall 4, Room 212</div>
+        <button>Proceed to pay · ₹318</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<section class="legend">
+  <div><b>Home</b><br>
+    H1 Address bar · H2 Search · H3 Hero banner · H4 "What's on your mind?" · H5 Top chains carousel · H6 Filter chips · H7 Restaurant list · H8 Bottom nav · H9 Floating button</div>
+  <div><b>Menu</b><br>
+    M1 Restaurant info card · M2 Offer strip · M3 Veg/filter chips · M4 Menu sections and items · M5 Browse-menu button · M6 Cart bar</div>
+  <div><b>Cart</b><br>
+    C1 Cart items · C2 "Complete your meal" suggestions · C3 Coupons · C4 Bill details · C5 Address and pay bar</div>
+</section>
+</body>
+</html>

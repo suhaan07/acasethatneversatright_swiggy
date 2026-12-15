@@ -1,0 +1,84 @@
+{
+ "specimen_1_fever.jpg": {
+  "complaint": "Fever, body ache x 2 days",
+  "items": [
+   {
+    "written": "Tab. Dolo 650",
+    "brand": "Dolo 650 Tablet",
+    "dose": "1-0-1 x 3 days, after food"
+   },
+   {
+    "written": "Tab. Pan 40",
+    "brand": "Pan 40 Tablet",
+    "dose": "1-0-0 x 5 days, before breakfast"
+   },
+   {
+    "written": "ORS sachet",
+    "brand": null,
+    "dose": "1 in 1 L water, sip through the day"
+   }
+  ],
+  "advice": [
+   "Plenty of fluids, rest",
+   "Review if fever > 3 days"
+  ]
+ },
+ "specimen_2_cold.jpg": {
+  "complaint": "Cold, cough, sore throat",
+  "items": [
+   {
+    "written": "Tab. Azithral 500",
+    "brand": "Azithral 500 Tablet",
+    "dose": "1-0-0 x 3 days"
+   },
+   {
+    "written": "Tab. Montair LC",
+    "brand": "Montair-LC Tablet",
+    "dose": "0-0-1 x 5 days"
+   },
+   {
+    "written": "Syp. Ascoril LS",
+    "brand": "Ascoril LS Syrup",
+    "dose": "2 tsp TDS x 5 days"
+   },
+   {
+    "written": "Tab. Dolo 650",
+    "brand": "Dolo 650 Tablet",
+    "dose": "SOS for fever"
+   }
+  ],
+  "advice": [
+   "Steam inhalation BD",
+   "Warm salt water gargles"
+  ]
+ },
+ "specimen_3_stomach.jpg": {
+  "complaint": "Loose motions, stomach pain",
+  "items": [
+   {
+    "written": "Tab. O2",
+    "brand": "O2 Tablet",
+    "dose": "1-0-1 x 5 days"
+   },
+   {
+    "written": "Cap. Econorm",
+    "brand": "Econorm Capsule",
+    "dose": "1-0-1 x 3 days"
+   },
+   {
+    "written": "Tab. Meftal Spas",
+    "brand": "Meftal-Spas Tablet",
+    "dose": "SOS for cramps"
+   },
+   {
+    "written": "Tab. Ondem 4",
+    "brand": "Ondem 4 Tablet",
+    "dose": "SOS for vomiting"
+   }
+  ],
+  "advice": [
+   "Light food: khichdi, curd rice",
+   "ORS after every loose stool"
+  ]
+ }
+}

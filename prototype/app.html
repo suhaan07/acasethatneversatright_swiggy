@@ -1,0 +1,1404 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mom Mode Prototype</title>
+<!-- Concept prototype for a private competition entry. Swiggy-inspired layout; icons and logo are drawn here, no Swiggy assets. -->
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root { --orange:#FF5200; --ink:#02060C; --ink2:#02060CBF; --ink3:#02060C99; --line:#E2E2E7; --bg:#F2F2F7; --green:#1BA672; --red:#E43B4F;
+          --pur1:#1c0736; --pur2:#33105f; --pur3:#4a1888; --blue:#2B41C9; }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body { font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif; background: #d9d9de; color: var(--ink); min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  input { font: inherit; }
+  svg { flex: none; display: block; }
+  .tag { font-size: 12px; color: var(--ink2); text-align: center; margin-bottom: 8px; }
+  .phone { width: 390px; max-width: 100%; height: min(820px, calc(100vh - 60px)); background: #fff; border-radius: 36px; border: 10px solid #111; overflow: hidden; position: relative; display: flex; flex-direction: column; }
+  .status { height: 30px; flex: none; display: flex; justify-content: space-between; align-items: center; padding: 0 22px; font-size: 13px; font-weight: 700; background: #fff; transition: background .3s, color .3s; z-index: 6; }
+  .phone[data-theme=purple] .status { background: var(--pur1); color: #fff; }
+  .phone[data-theme=dark] .status { background: #140804; color: #fff; }
+  .phone[data-theme=im] .status { background: #c3d0f8; }
+  #view { flex: 1; overflow-y: auto; scrollbar-width: none; position: relative; }
+  #view::-webkit-scrollbar { display: none; }
+  #top { position: absolute; left: 0; right: 0; top: 30px; z-index: 5; pointer-events: none; }
+  #top > * { pointer-events: auto; }
+  #float { position: absolute; left: 0; right: 0; bottom: 0; pointer-events: none; z-index: 4; }
+  #float > * { pointer-events: auto; }
+  .click { cursor: pointer; transition: transform .12s; }
+  .click:active { transform: scale(.96); }
+  .hrow::-webkit-scrollbar, .wom::-webkit-scrollbar, .chips::-webkit-scrollbar, .ctabs::-webkit-scrollbar, .promos::-webkit-scrollbar, .imcats::-webkit-scrollbar { display: none; }
+
+  /* page transitions: only when the route changes, never on in-place re-renders */
+  #view.enter[data-anim=push] > * { animation: push .32s cubic-bezier(.2,.8,.2,1) both; }
+  #view.enter[data-anim=fade] > * { animation: fade .35s ease both; }
+  #view.enter .rc { animation: up .45s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--d); }
+  @keyframes push { from { opacity: 0; transform: translateX(28px); } }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes up { from { opacity: 0; transform: translateY(18px); } }
+  @keyframes pop { 50% { transform: scale(1.35); } }
+  @keyframes bump { from { transform: translateY(-70%); opacity: 0; } }
+
+  /* ---------- splash ---------- */
+  #splash { position: absolute; inset: 0; z-index: 50; pointer-events: none; }
+  #splash .s2 { position: absolute; inset: 0; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; animation: out .4s 2.5s forwards; }
+  #splash .s1 { position: absolute; inset: 0; background: radial-gradient(circle at 50% 35%, #ff7a2e, #ff5200 65%); display: grid; place-items: center; animation: out .35s 1.15s forwards; }
+  #splash .s1 svg { width: 110px; animation: pinIn .8s cubic-bezier(.3,1.6,.5,1) both; }
+  .clock { width: 160px; height: 160px; border-radius: 50%; background: #eeeef2; position: relative; display: grid; place-items: center; font-size: 70px; }
+  .clock svg { position: absolute; inset: -8px; width: 176px; height: 176px; }
+  .clock circle { animation: sweep 1.2s 1.3s ease-out forwards; }
+  .clock span { animation: bob 1s ease-in-out infinite; }
+  #splash h2 { font-size: 26px; font-weight: 800; letter-spacing: -.5px; animation: up .5s 1.3s both; }
+  @keyframes out { to { opacity: 0; visibility: hidden; } }
+  @keyframes pinIn { from { transform: translateY(-50px) scale(.4); opacity: 0; } }
+  @keyframes sweep { to { stroke-dashoffset: 110; } }
+  @keyframes bob { 50% { transform: translateY(-6px) rotate(-5deg); } }
+
+  /* ---------- hero (Food purple / Instamart lavender) ---------- */
+  .hero { --h1: var(--pur1); --h2: var(--pur2); --h3: var(--pur3); color: #fff; }
+  .hero.im { --h1: #c3d0f8; --h2: #d2dcfb; --h3: #eef2fe; color: var(--ink); }
+  .hup { background: linear-gradient(var(--h1), var(--h2)); }
+  .htop { display: flex; align-items: center; gap: 8px; padding: 6px 14px 14px; }
+  .loc { flex: 1; min-width: 0; text-align: left; }
+  .loc b { font-size: 19px; font-weight: 800; display: flex; align-items: center; gap: 2px; }
+  .loc span { display: block; font-size: 13px; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pill { border: 1.5px solid #ffffff40; border-radius: 24px; padding: 5px 5px 5px 12px; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; background: #00000033; white-space: nowrap; }
+  .pill .r1 { background: linear-gradient(#6b3cf0, #3a1aa8); border: 1.5px solid #ffd54a; border-radius: 9px; padding: 2px 7px; color: #ffd54a; font-weight: 800; }
+  .prof { padding: 4px 10px 4px 4px; }
+  .prof .o { width: 28px; height: 28px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #ffb27a, #ff5200); }
+  .hero.im .pill { background: #ffffff8c; border-color: #8696e8; color: #1d2b8f; }
+  .svc { display: flex; gap: 6px; padding: 0 8px; align-items: flex-end; }
+  .svc button { flex: 1; height: 86px; border-radius: 24px 24px 0 0; background: linear-gradient(#ffffff1c, #ffffff08); border: 1.5px solid #ffffff2a; border-bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 10px; font-size: 13px; font-weight: 600; opacity: .85; transition: height .25s; }
+  .svc .e { font-size: 34px; line-height: 1; margin-bottom: 6px; transition: transform .35s cubic-bezier(.3,1.6,.5,1); filter: drop-shadow(0 4px 4px #0004); }
+  .svc button.on { background: var(--h3); height: 96px; opacity: 1; font-weight: 800; border-color: #ffffff55; }
+  .svc button.on .e { transform: scale(1.15) translateY(-2px); }
+  .svc button:active .e { transform: scale(.85); }
+  .hero.im .svc button { background: #ffffff55; border-color: #a9b7f0; }
+  .hero.im .svc button.on { background: var(--h3); }
+  .hbody { background: var(--h3); border-radius: 0 0 28px 28px; padding-bottom: 6px; }
+  .srow { display: flex; gap: 10px; padding: 16px 14px 8px; }
+  .sbar { flex: 1; min-width: 0; background: #fff; border-radius: 14px; height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 14px; color: var(--ink3); font-size: 16px; text-align: left; box-shadow: 0 2px 10px #0002; }
+  .sbar .ph { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rot { display: inline-block; }
+  .rot.go { animation: rotIn .45s cubic-bezier(.2,.8,.2,1); }
+  @keyframes rotIn { from { transform: translateY(90%); opacity: 0; } }
+  .sbar .mic { color: var(--orange); border-left: 1px solid var(--line); padding-left: 10px; }
+  .hero.im .sbar { border: 1.5px solid #c9cfe4; box-shadow: none; }
+  .hero.im .sbar .mic { color: var(--ink2); }
+  .veg { width: 60px; height: 52px; background: #fff; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; color: var(--ink2); gap: 5px; box-shadow: 0 2px 10px #0002; flex: none; }
+  .veg.bm { border: 1.5px solid #1d2b8f; color: #1d2b8f; box-shadow: none; background: transparent; }
+  .tg { width: 34px; height: 18px; border-radius: 10px; background: #d5d5dc; position: relative; transition: background .2s; flex: none; }
+  .tg::after { content: ""; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 4px; background: #fff; box-shadow: 0 1px 2px #0004; transition: transform .25s cubic-bezier(.3,1.5,.5,1); }
+  .on > .tg, .tg.on { background: var(--green); }
+  .on > .tg::after, .tg.on::after { transform: translateX(16px); }
+  .tg.nv.on, .on > .tg.nv { background: var(--red); }
+  .ctabs { display: flex; position: relative; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid #ffffff26; padding: 6px 4px 0; }
+  .ctabs button { flex: none; min-width: 74px; padding: 4px 10px 12px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; opacity: .72; font-weight: 600; white-space: nowrap; transition: opacity .2s; }
+  .ctabs button.on { opacity: 1; font-weight: 800; }
+  .ctabs .bar { position: absolute; bottom: 0; height: 4px; border-radius: 4px 4px 0 0; background: #fff; transition: left .35s cubic-bezier(.4,1.3,.5,1), width .35s; }
+  .deal { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 22px 6px 18px; color: #fff; }
+  .deal .e { font-size: 56px; animation: bob 3s ease-in-out infinite; filter: drop-shadow(0 8px 8px #0006); }
+  .deal .e.r { animation-delay: -1.5s; }
+  .deal .mid { text-align: center; }
+  .deal h2 { font-size: 42px; font-weight: 800; letter-spacing: -1.5px; line-height: 1; text-shadow: 0 3px 0 #0003; }
+  .deal p { font-size: 16px; font-weight: 800; letter-spacing: 3px; margin: 6px 0 12px; }
+  .cd { display: inline-flex; border: 1.5px solid #ffd54a; border-radius: 18px; overflow: hidden; font-size: 14px; font-weight: 800; }
+  .cd b { background: #ffd54a; color: var(--pur1); padding: 5px 10px; }
+  .cd span { padding: 5px 12px; font-variant-numeric: tabular-nums; }
+
+  /* compact header that slides in when the hero scrolls away */
+  .compact { background: #fff; transform: translateY(-110%); transition: transform .3s cubic-bezier(.2,.8,.2,1); box-shadow: 0 8px 16px #0000001c; }
+  .compact.show { transform: none; }
+  .compact .srow { padding-top: 10px; }
+  .compact .sbar, .compact .veg { border: 1.5px solid var(--line); box-shadow: none; }
+  .compact .ctabs { border-color: var(--line); color: var(--ink2); }
+  .compact .ctabs button.on { color: var(--orange); }
+  .compact .ctabs .bar { background: var(--orange); }
+  .compact .wom { padding: 12px 10px 10px; }
+  .compact .wom .c { width: 58px; height: 58px; }
+  .compact .wom button { flex-basis: 70px; font-size: 13px; }
+
+  /* ---------- home blocks ---------- */
+  .sec { padding: 0 16px; margin: 28px 0 14px; font-size: 19px; font-weight: 800; letter-spacing: -.3px; }
+  .hrow { display: flex; gap: 14px; overflow-x: auto; padding: 0 16px 4px; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding: 0 16px; }
+  .img { border-radius: 18px; background: linear-gradient(135deg, #e3c39f, #8a5d36); position: relative; display: grid; place-items: center; font-size: 44px; overflow: hidden; }
+  .img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .ov { position: absolute; left: 0; right: 0; bottom: 0; padding: 30px 10px 9px; background: linear-gradient(transparent, #000d); color: #fff; z-index: 1; text-align: left; }
+  .ov b { display: block; font-size: 20px; font-weight: 800; letter-spacing: -.4px; line-height: 1.05; }
+  .ov small { font-size: 11px; font-weight: 700; opacity: .9; text-transform: uppercase; }
+  .ad { position: absolute; right: 9px; bottom: 10px; z-index: 2; color: #fff; font-size: 11px; font-weight: 700; opacity: .85; border-left: 1.5px solid #fff9; padding-left: 5px; }
+  .heart { position: absolute; top: 9px; right: 9px; z-index: 2; color: #fff; filter: drop-shadow(0 1px 3px #000a); cursor: pointer; }
+  .heart.on svg { fill: #FF3B5C; stroke: #FF3B5C; animation: pop .35s; }
+  .fcard { flex: 0 0 140px; scroll-snap-align: start; }
+  .fcard .img { height: 140px; }
+  .mcard { flex: 0 0 150px; scroll-snap-align: start; }
+  .mcard .img { height: 120px; }
+  .name { font-weight: 800; font-size: 16px; margin-top: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.2px; }
+  .meta { font-size: 14px; font-weight: 700; display: flex; gap: 5px; align-items: center; white-space: nowrap; overflow: hidden; }
+  .star { background: var(--green); color: #fff; border-radius: 50%; width: 18px; height: 18px; font-size: 10px; display: inline-grid; place-items: center; flex: none; }
+  .sub { font-size: 14px; color: var(--ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wom { display: flex; gap: 4px; overflow-x: auto; padding: 0 10px; scrollbar-width: none; }
+  .wom button { flex: 0 0 84px; display: flex; flex-direction: column; align-items: center; gap: 7px; font-size: 14px; color: var(--ink2); font-weight: 600; white-space: nowrap; }
+  .wom .c { width: 74px; height: 74px; border-radius: 50%; overflow: hidden; background: radial-gradient(circle, #f6eadb, #d8b48c); display: grid; place-items: center; font-size: 34px; position: relative; box-shadow: 0 4px 10px #0000002e, inset 0 0 0 3px #7a4b2433; }
+  .wom .c img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .wom .c.u { border-radius: 16px; background: linear-gradient(160deg, #8b4dff, #4b1bb5); flex-direction: column; color: #ffd54a; line-height: 1; transform: rotate(-4deg); box-shadow: 0 4px 10px #4b1bb555; }
+  .wom .c.u i { font-size: 13px; font-style: normal; font-weight: 800; }
+  .wom .c.u b { font-size: 22px; font-weight: 800; letter-spacing: -1px; }
+  .promos { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 16px; padding: 28px 16px 0; scrollbar-width: none; }
+  .promo { flex: 0 0 calc(100% - 24px); scroll-snap-align: center; border-radius: 20px; color: #fff; display: flex; position: relative; overflow: hidden; min-height: 150px; text-align: left; }
+  .promo.g { background: radial-gradient(circle at 80% 50%, #23964a, #0e5a28); }
+  .promo.o { background: radial-gradient(circle at 80% 50%, #ff7a3d, #c43d00); }
+  .promo .t { padding: 22px 0 18px 18px; flex: 1; z-index: 1; }
+  .promo h3 { font-size: 25px; font-weight: 800; line-height: 1.1; letter-spacing: -.5px; }
+  .promo p { font-size: 15px; margin: 6px 0 12px; opacity: .95; }
+  .promo .cta { background: #fff; color: #0e5a28; font-weight: 800; font-size: 13px; border-radius: 16px; padding: 6px 16px; display: inline-block; }
+  .promo.o .cta { color: #c43d00; }
+  .promo .flag { position: absolute; top: 0; right: 22px; background: #ffd54a; color: #14381f; font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 0 0 8px 8px; letter-spacing: .5px; z-index: 2; }
+  .promo .pp { width: 130px; height: 130px; margin: 18px 10px 0 0; border-radius: 50%; overflow: hidden; position: relative; flex: none; display: grid; place-items: center; font-size: 72px; box-shadow: 0 10px 24px #0007; background: #fff2; }
+  .promo .pp img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding: 26px 16px 4px; scrollbar-width: none; }
+  .chip { border: 1px solid var(--line); border-radius: 12px; padding: 9px 14px; font-size: 14px; font-weight: 600; white-space: nowrap; background: #fff; display: flex; align-items: center; gap: 6px; box-shadow: 0 1px 3px #0000000d; transition: background .2s, border-color .2s; }
+  .chip.on { background: #fff2eb; border-color: var(--orange); color: var(--orange); font-weight: 800; }
+  .list { padding: 4px 16px 140px; }
+  .rc { display: block; width: 100%; text-align: left; margin-bottom: 28px; }
+  .rc .img { height: 200px; border-radius: 22px; }
+  .rc .name { font-size: 19px; }
+  .closed { opacity: .55; }
+  .closed .img::after { content: "Closed now"; position: absolute; inset: 0; display: grid; place-items: center; background: #0008; color: #fff; font-size: 15px; font-weight: 800; z-index: 3; }
+  .empty { text-align: center; color: var(--ink3); padding: 40px 20px; font-size: 14px; }
+  .empty b { display: block; font-size: 18px; color: var(--ink); margin: 8px 0 4px; }
+
+  /* ---------- bottom bars ---------- */
+  .bnav { background: #fff; display: flex; justify-content: space-around; padding: 10px 0 12px; box-shadow: 0 -4px 16px #00000014; border-radius: 18px 18px 0 0; }
+  .bnav button { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--ink3); min-width: 76px; }
+  .bnav .on { color: var(--orange); font-weight: 800; }
+  .bnav.im .on { color: var(--blue); }
+  .bnav button:active svg { transform: scale(.85); }
+  .cartbar { margin: 0 12px 10px; background: var(--green); color: #fff; border-radius: 16px; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; font-weight: 800; font-size: 17px; width: calc(100% - 24px); box-shadow: 0 8px 20px #1ba67266; text-align: left; }
+  .cartbar small { display: block; font-weight: 500; font-size: 12px; opacity: .9; }
+  .cartbar > span:last-child { display: flex; align-items: center; gap: 4px; }
+  .cartbar.in { animation: barIn .5s cubic-bezier(.3,1.5,.5,1); }
+  @keyframes barIn { from { transform: translateY(130%); } }
+  .fab { display: flex; justify-content: flex-end; padding: 0 16px 12px; }
+  .browse { width: 64px; height: 64px; border-radius: 50%; background: #17171b; color: #fff; font-size: 11px; font-weight: 800; box-shadow: 0 6px 16px #0006; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+  .strip { background: linear-gradient(90deg, #e3f7f1, #e6f0ff); text-align: center; font-size: 15px; padding: 11px; border-radius: 16px 16px 0 0; color: var(--ink2); }
+
+  /* ---------- restaurant menu ---------- */
+  .mh { background: linear-gradient(180deg, #140804, #2c1309 65%, #3d1b0c); border-radius: 0 0 30px 30px; padding: 0 16px 16px; color: #fff; }
+  .mh .bar { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+  .mh .logo { width: 66px; height: 66px; border-radius: 50%; background: #fff; border: 3px solid #fff; overflow: hidden; position: relative; display: grid; place-items: center; font-size: 30px; box-shadow: 0 4px 14px #0007; margin-top: 18px; animation: pop .5s .1s both; }
+  .mh .logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .ib { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; }
+  .ib.ring { background: #ffffff22; border: 1px solid #ffffff33; }
+  .rx { background: #fff; color: var(--ink); border-radius: 22px; padding: 16px 18px; margin-top: 12px; box-shadow: 0 12px 26px #0007; }
+  .bestin { font-size: 14px; font-weight: 700; color: var(--ink2); margin-bottom: 2px; }
+  .rx .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .rx h1 { font-size: 26px; font-weight: 800; letter-spacing: -.6px; line-height: 1.15; }
+  .rx .s2 { font-size: 15px; color: var(--ink3); font-weight: 600; display: flex; align-items: center; gap: 6px; margin-top: 2px; white-space: nowrap; }
+  .rx .s2 i { font-style: normal; color: var(--line); }
+  .rpill { background: #137a4a; color: #fff; font-weight: 800; border-radius: 10px; padding: 5px 11px; font-size: 16px; text-align: center; }
+  .rcnt { font-size: 12px; color: var(--ink3); text-align: center; margin-top: 4px; white-space: nowrap; }
+  .closedtag { margin-top: 8px; color: var(--red); font-weight: 800; font-size: 13px; }
+  .offs { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 14px; display: flex; align-items: center; gap: 12px; }
+  .offs .ic { width: 40px; height: 40px; flex: none; background: radial-gradient(circle at 35% 30%, #ff9a5a, #ff5200); color: #fff; font-weight: 800; font-size: 20px; display: grid; place-items: center; clip-path: polygon(50% 0, 63% 10%, 80% 8%, 86% 24%, 100% 35%, 94% 50%, 100% 65%, 86% 76%, 80% 92%, 63% 90%, 50% 100%, 37% 90%, 20% 92%, 14% 76%, 0 65%, 6% 50%, 0 35%, 14% 24%, 20% 8%, 37% 10%); }
+  .slides { flex: 1; min-width: 0; height: 44px; position: relative; overflow: hidden; }
+  .slides .s { position: absolute; inset: 0; transform: translateY(100%); opacity: 0; transition: transform .45s cubic-bezier(.2,.8,.2,1), opacity .45s; }
+  .slides .s.cur { transform: none; opacity: 1; }
+  .slides .s.old { transform: translateY(-100%); opacity: 0; }
+  .slides b { font-size: 18px; font-weight: 800; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .slides span { font-size: 13px; color: var(--ink3); font-weight: 700; letter-spacing: .3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  .offs .n { color: var(--orange); font-weight: 800; font-size: 15px; }
+  .fd { text-align: center; font-weight: 700; font-size: 15px; margin-top: 16px; }
+  .fd b { color: #ffb27a; }
+  .msearch { margin: 18px 16px 4px; background: #eef0f4; border-radius: 14px; height: 52px; display: flex; align-items: center; padding: 0 14px; gap: 10px; color: var(--ink3); }
+  .msearch input { flex: 1; border: 0; outline: 0; background: none; font-size: 16px; color: var(--ink); min-width: 0; }
+  .msearch .mic { color: var(--orange); border-left: 1px solid #d5d7de; padding-left: 10px; }
+  .mchips { padding-top: 14px; padding-bottom: 6px; }
+  .rec { flex: 0 0 150px; scroll-snap-align: start; }
+  .rec .img { height: 150px; background: #f5efe8; overflow: visible; }
+  .rec .img img { border-radius: 18px; }
+  .rec .plus { position: absolute; right: 8px; bottom: 8px; z-index: 2; min-width: 44px; height: 44px; border-radius: 12px; background: #fff; color: var(--green); font-size: 26px; font-weight: 700; box-shadow: 0 3px 10px #0003; display: grid; place-items: center; }
+  .rec .nm { font-size: 15px; font-weight: 600; margin-top: 8px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .rec .pr { font-weight: 800; font-size: 15px; margin-top: 2px; }
+  .msec { display: flex; justify-content: space-between; align-items: center; padding: 20px 16px 4px; font-size: 19px; font-weight: 800; border-top: 14px solid var(--bg); width: 100%; text-align: left; margin-top: 18px; scroll-margin-top: 4px; }
+  .msec svg { transition: transform .25s; }
+  .msec.col svg { transform: rotate(180deg); }
+  .item { display: flex; gap: 14px; padding: 20px 16px 32px; border-bottom: 1px solid var(--line); }
+  .item .txt { flex: 1; min-width: 0; }
+  .vg { width: 15px; height: 15px; border: 1.5px solid var(--green); display: inline-grid; place-items: center; border-radius: 3px; vertical-align: middle; }
+  .vg::after { content: ""; width: 7px; height: 7px; background: var(--green); border-radius: 50%; }
+  .vg.nv { border-color: var(--red); }
+  .vg.nv::after { width: 0; height: 0; border-radius: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-bottom: 7px solid var(--red); background: none; }
+  .best { color: #e46d47; font-size: 13px; font-weight: 800; margin-left: 6px; }
+  .item h4 { font-size: 18px; font-weight: 800; margin: 5px 0 3px; letter-spacing: -.2px; }
+  .item .price { font-weight: 700; font-size: 16px; }
+  .item .desc { font-size: 14px; color: var(--ink3); margin-top: 8px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .item .pic { width: 150px; flex: none; position: relative; }
+  .item .pic .img { height: 150px; font-size: 50px; background: linear-gradient(135deg, #f3d7b6, #c98c54); }
+  .add { position: absolute; left: 50%; bottom: -20px; transform: translateX(-50%); z-index: 2; }
+  .addbtn { background: #fff; color: var(--green); font-weight: 800; font-size: 18px; border: 1px solid var(--line); border-radius: 12px; width: 120px; height: 44px; box-shadow: 0 3px 10px #00000026; position: relative; }
+  .addbtn:not(:disabled)::after { content: "+"; position: absolute; top: 1px; right: 8px; font-size: 15px; }
+  .addbtn:disabled { color: var(--ink3); cursor: not-allowed; font-size: 14px; }
+  .step { display: flex; align-items: center; justify-content: space-between; background: #fff; border: 1px solid var(--line); border-radius: 12px; width: 120px; height: 44px; box-shadow: 0 3px 10px #00000026; color: var(--green); font-weight: 800; font-size: 18px; overflow: hidden; }
+  .step button { color: var(--green); font-weight: 800; font-size: 22px; padding: 0 14px; height: 100%; }
+  .q { display: inline-block; }
+  .q.bump { animation: bump .3s cubic-bezier(.2,.8,.2,1); }
+  .step.sm { width: 88px; height: 34px; box-shadow: none; font-size: 15px; }
+  .step.sm button { padding: 0 10px; font-size: 18px; }
+  .cust { font-size: 11px; color: var(--ink3); text-align: center; margin-top: 24px; }
+
+  /* ---------- cart / sheets / misc ---------- */
+  .topbar { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 8px 12px; position: sticky; top: 0; background: #fff; z-index: 3; }
+  .topbar > button { padding: 6px; }
+  .topbar .t { font-size: 17px; font-weight: 800; flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .search { border: 1.5px solid var(--line); border-radius: 14px; padding: 0 14px; height: 50px; display: flex; align-items: center; gap: 10px; flex: 1; color: var(--ink3); }
+  .search input { border: 0; outline: 0; flex: 1; font-size: 16px; color: var(--ink); background: none; min-width: 0; }
+  .search .mic { color: var(--orange); }
+  .cart { background: var(--bg); min-height: 100%; padding-bottom: 150px; }
+  .cart .topbar { background: var(--bg); }
+  .box { background: #fff; margin: 12px; border-radius: 18px; padding: 16px; }
+  .box h5 { font-size: 15px; font-weight: 800; margin-bottom: 10px; }
+  .crow { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; font-size: 14px; }
+  .crow .l { flex: 1; min-width: 0; font-weight: 600; }
+  .link { color: var(--ink2); font-size: 13px; padding: 6px 0; font-weight: 600; }
+  .sugg { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; }
+  .sg { min-width: 112px; font-size: 12px; text-align: left; }
+  .sg .img { height: 80px; font-size: 32px; background: #f6f1ea; margin-bottom: 4px; border-radius: 14px; }
+  .sg .addbtn, .sg .step { width: 100%; height: 34px; font-size: 14px; margin-top: 6px; box-shadow: none; }
+  .bill .crow { padding: 4px 0; color: var(--ink2); }
+  .bill .green { color: var(--green); }
+  .bill .total { color: var(--ink); font-weight: 800; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 10px; }
+  .paybar { background: #fff; border-top: 1px solid var(--line); padding: 12px 16px 14px; border-radius: 18px 18px 0 0; box-shadow: 0 -4px 16px #00000014; }
+  .paybar .to { font-size: 12px; color: var(--ink3); margin-bottom: 8px; display: flex; justify-content: space-between; width: 100%; }
+  .paybar .to u { color: var(--orange); font-weight: 700; text-decoration: none; }
+  .primary { width: 100%; background: var(--green); color: #fff; border-radius: 14px; padding: 15px; font-weight: 800; font-size: 16px; }
+  .primary.blue { background: var(--blue); }
+  .ghost { flex: 1; border: 1.5px solid var(--line); border-radius: 14px; padding: 13px; font-weight: 800; }
+  .row2 { display: flex; gap: 10px; margin-top: 16px; }
+  .row2 .primary { flex: 1; }
+  .placed { padding: 24px 20px 120px; text-align: center; }
+  .tick { width: 90px; height: 90px; border-radius: 50%; background: var(--green); color: #fff; font-size: 46px; display: grid; place-items: center; margin: 24px auto 14px; position: relative; }
+  #view.enter .tick { animation: pop .6s cubic-bezier(.3,1.6,.5,1) both; }
+  .tick::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 3px solid var(--green); animation: ring 1.6s ease-out infinite; }
+  @keyframes ring { to { transform: scale(1.7); opacity: 0; } }
+  .sim { display: inline-block; background: #fff4e6; color: #b45f06; font-size: 11px; font-weight: 800; border-radius: 6px; padding: 3px 8px; margin-top: 8px; }
+  .track { text-align: left; margin: 24px 0; }
+  .tstep { display: flex; gap: 12px; padding: 10px 0; color: var(--ink3); font-size: 15px; align-items: center; }
+  .tstep i { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); flex: none; transition: background .3s; }
+  .tstep.done { color: var(--ink); font-weight: 700; }
+  .tstep.done i { background: var(--green); border-color: var(--green); }
+  .overlay { position: absolute; inset: 0; background: #0008; z-index: 20; display: flex; align-items: flex-end; animation: fade .2s; }
+  .sheet { background: #fff; width: 100%; border-radius: 24px 24px 0 0; padding: 20px 16px 24px; max-height: 80%; overflow-y: auto; animation: sheetUp .32s cubic-bezier(.2,.9,.3,1); }
+  @keyframes sheetUp { from { transform: translateY(100%); } }
+  .sheet h3 { font-size: 19px; font-weight: 800; margin-bottom: 12px; }
+  .sheet .search { margin-bottom: 12px; }
+  .opt { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; padding: 13px 0; border-bottom: 1px solid var(--line); font-size: 15px; font-weight: 600; }
+  .opt small { display: block; color: var(--ink3); font-size: 12px; font-weight: 500; }
+  .opt.on { color: var(--orange); font-weight: 800; }
+  .sheet textarea { width: 100%; height: 90px; border: 1px solid var(--line); border-radius: 12px; padding: 10px; font: inherit; margin-bottom: 12px; }
+  #toast { position: absolute; left: 50%; bottom: 100px; transform: translate(-50%, 10px); background: var(--ink); color: #fff; font-size: 13px; font-weight: 600; padding: 10px 16px; border-radius: 12px; opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; z-index: 30; white-space: nowrap; }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .adtag { font-size: 10px; color: var(--ink3); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-left: 6px; font-weight: 500; vertical-align: middle; }
+  .skel { background: linear-gradient(90deg, #eee 25%, #f7f7f7 50%, #eee 75%); background-size: 200% 100%; animation: sh 1.2s infinite linear; border-radius: 16px; }
+  @keyframes sh { to { background-position: -200% 0; } }
+  .errbox { margin: 60px 20px; text-align: center; font-size: 14px; color: var(--ink2); }
+  .errbox b { display: block; font-size: 18px; color: var(--ink); margin: 8px 0; }
+  .errbox code { display: block; font-size: 11px; color: var(--ink3); margin: 10px 0 16px; word-break: break-word; }
+  .mode { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; margin-left: 6px; }
+  .mode.live { background: #e3f6ec; color: var(--green); }
+  .mode.mock { background: #fff4e6; color: #b45f06; }
+
+  /* ---------- instamart ---------- */
+  .imcats { display: flex; gap: 10px; overflow-x: auto; padding: 18px 16px 2px; scrollbar-width: none; }
+  .imcats button { flex: 0 0 72px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink2); }
+  .imcats span { width: 72px; height: 72px; border-radius: 16px; background: linear-gradient(#eef2fe, #dfe6fc); display: grid; place-items: center; font-size: 36px; transition: transform .2s; }
+  .imcats .on span { box-shadow: inset 0 0 0 2px var(--blue); }
+  .imcats .on { color: var(--blue); font-weight: 800; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 12px; padding: 4px 16px 190px; }
+  .prod { display: flex; flex-direction: column; gap: 3px; text-align: left; min-width: 0; }
+  .prod .img { height: 160px; border-radius: 16px; background: #f3f4f9; font-size: 56px; overflow: visible; }
+  .prod .img img { object-fit: contain; padding: 12px; }
+  .prod .bm { position: absolute; top: 9px; right: 9px; color: #9aa0b4; z-index: 2; }
+  .prod .plus { position: absolute; right: 6px; bottom: -6px; z-index: 2; }
+  .iplus { width: 44px; height: 44px; border-radius: 12px; background: #fff; border: 1.5px solid var(--blue); color: var(--blue); font-size: 28px; font-weight: 500; display: grid; place-items: center; box-shadow: 0 2px 6px #2b41c933; }
+  .istep { display: flex; align-items: center; background: var(--blue); color: #fff; border-radius: 12px; height: 42px; font-weight: 800; font-size: 16px; box-shadow: 0 2px 8px #2b41c955; }
+  .istep button { color: #fff; font-size: 20px; padding: 0 11px; height: 100%; }
+  .oos { background: #fff; border-radius: 8px; padding: 4px 8px; font-size: 11px; font-weight: 700; color: var(--ink3); }
+  .qtag { align-self: flex-start; border: 1px solid #9fb0ef; color: var(--blue); background: #f2f5ff; font-size: 12px; font-weight: 700; border-radius: 6px; padding: 2px 7px; margin-top: 12px; }
+  .prod .pr { font-size: 19px; font-weight: 800; margin-top: 4px; }
+  .prod .pr s { font-size: 12px; color: var(--ink3); font-weight: 500; margin-left: 5px; }
+  .prod .off { color: var(--green); font-size: 12px; font-weight: 800; }
+  .prod .pn { font-size: 15px; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .gap { margin: 26px 16px 200px; border-radius: 22px; padding: 26px 20px; text-align: center; font-size: 14px; color: var(--ink2); background: linear-gradient(#f4f6ff, #fff); border: 1px solid #dfe4f7; }
+  .farstore { margin: 14px 16px 0; padding: 10px 14px; border-radius: 14px; background: #eef1ff; border: 1px dashed #b9c2f0; font-size: 12.5px; color: var(--ink2); line-height: 1.45; }
+  .live { background: #e7f8ee; color: #137a43; }
+  .gap .gi { font-size: 64px; animation: bob 3s ease-in-out infinite; }
+  .gap b { display: block; font-size: 19px; color: var(--ink); margin: 10px 0 6px; letter-spacing: -.3px; }
+  .gap small { display: block; margin-top: 12px; color: var(--ink3); font-size: 11px; }
+  /* ---------- Mom Mode: "haldi-doodh" theme (turmeric header, milky body, maroon saree accents) ---------- */
+  .kalam { font-family: "Kalam", cursive; }
+  .phone[data-theme=mom] .status { background: #FFAE42; color: #4A1410; }
+  .hero.mom { --h1: #FFAE42; --h2: #FFC870; --h3: #FFF4E3; color: #4A1410; }
+  .hero.mom .pill { background: #ffffff70; border-color: #8E1B1B33; color: #4A1410; }
+  .hero.mom .hbody { overflow: hidden; padding-bottom: 0; }
+  .sari { height: 14px; margin-top: 16px; background:
+      linear-gradient(#E3A008, #E3A008) top / 100% 3px no-repeat,
+      linear-gradient(135deg, #8E1B1B 33%, transparent 33%) 0 3px / 14px 11px repeat-x,
+      linear-gradient(225deg, #8E1B1B 33%, transparent 33%) 0 3px / 14px 11px repeat-x; }
+  .momtg { display: flex; align-items: center; gap: 8px; border: 1.5px solid #ffffff55; border-radius: 24px; padding: 4px 4px 4px 12px; font-size: 11px; font-weight: 800; letter-spacing: .8px; background: #00000033; white-space: nowrap; }
+  .momtg .trk { width: 48px; height: 28px; border-radius: 15px; background: #ffffff3a; position: relative; transition: background .3s; }
+  .momtg .kn { position: absolute; top: 2px; left: 2px; width: 24px; height: 24px; border-radius: 50%; background: #FFF4E3; overflow: hidden; transition: transform .4s cubic-bezier(.3,1.6,.5,1); box-shadow: 0 1px 4px #0005; }
+  .momtg .kn svg { width: 100%; height: 100%; }
+  .momtg:not(.on) .kn { animation: nudge 4s ease-in-out infinite; }
+  @keyframes nudge { 0%, 86%, 100% { transform: none; } 90% { transform: translateX(5px) rotate(12deg); } 95% { transform: translateX(1px) rotate(-8deg); } }
+  .momtg.on .trk { background: #8E1B1B; }
+  .momtg.on .kn { transform: translateX(20px); }
+  .hero.mom .momtg { background: #ffffff70; border-color: #8E1B1B33; color: #4A1410; }
+  .mombar { display: flex; align-items: flex-end; gap: 10px; padding: 0 16px 16px; }
+  .mombar .av { width: 54px; height: 54px; flex: none; border-radius: 50%; background: #FFF4E3; overflow: hidden; border: 2.5px solid #fff; box-shadow: 0 4px 12px #8E1B1B33; }
+  .mombar .av svg { width: 100%; height: 100%; }
+  .bubble { flex: 1; background: #fff; border-radius: 18px 18px 18px 4px; padding: 9px 14px; font-size: 18px; line-height: 1.25; min-height: 46px; box-shadow: 0 4px 14px #8E1B1B22; }
+  .bubble .cur { display: inline-block; width: 2px; height: 1em; background: #8E1B1B; vertical-align: -2px; margin-left: 2px; animation: blink .8s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .feel { padding: 6px 14px 0; }
+  .feel b { display: block; font-size: 15px; font-weight: 800; margin: 2px 2px 10px; }
+  .feel .row { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+  .feel .row::-webkit-scrollbar { display: none; }
+  .sym { flex: none; display: flex; align-items: center; gap: 6px; border: 1.5px solid #EBCFAE; background: #fff; border-radius: 22px; padding: 7px 14px 7px 9px; font-size: 14px; font-weight: 700; transition: background .2s, color .2s, border-color .2s; }
+  .sym .em { font-size: 20px; }
+  .sym.on { background: #8E1B1B; border-color: #8E1B1B; color: #FFF4E3; }
+  .sym.on .em { animation: pop .4s; }
+  .safety { margin: 16px 16px 0; background: #FFF1F0; border: 1px solid #F6C9C5; border-radius: 16px; padding: 12px 14px; display: flex; gap: 10px; align-items: center; font-size: 13px; color: #7A1D1D; }
+  .safety button { margin-left: auto; flex: none; background: #8E1B1B; color: #fff; border-radius: 10px; padding: 8px 10px; font-weight: 800; font-size: 12px; }
+  .rxcard { margin: 18px 16px 0; border-radius: 20px; padding: 18px 16px; display: flex; gap: 14px; align-items: center; border: 1.5px dashed #D9A867; position: relative; overflow: hidden;
+            background: repeating-linear-gradient(#FFFDF6 0 27px, #F3E4CC 27px 28px); box-shadow: 0 6px 18px #8E1B1B14; }
+  .rxcard .ic { font-size: 46px; transform: rotate(-8deg); animation: bob 3s ease-in-out infinite; }
+  .rxcard h3 { font-size: 18px; font-weight: 800; letter-spacing: -.3px; }
+  .rxcard p { font-size: 13px; color: var(--ink2); margin: 3px 0 10px; }
+  .rxbtn { background: #8E1B1B; color: #FFF4E3; font-weight: 800; border-radius: 12px; padding: 10px 14px; font-size: 14px; display: inline-block; box-shadow: 0 6px 14px #8E1B1B44; }
+  .rxcard small { display: block; font-size: 11px; color: var(--ink3); margin-top: 10px; }
+  .wom.mom .c { background: radial-gradient(circle, #FFF4E3, #F3D19C); box-shadow: 0 4px 10px #8E1B1B2e, inset 0 0 0 3px #E3A00866; }
+  .railsub { padding: 0 16px; margin: -8px 0 14px; font-size: 13px; color: var(--ink3); }
+  .dish { flex: 0 0 160px; scroll-snap-align: start; }
+  .dish .img { height: 150px; background: linear-gradient(135deg, #FBE3C2, #E7B57A); overflow: visible; }
+  .dish .img img { border-radius: 18px; }
+  .dish .add { bottom: -16px; }
+  .dish .addbtn, .dish .step { width: 100px; height: 36px; font-size: 16px; }
+  .dish .nm { font-weight: 700; font-size: 15px; margin-top: 24px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+  .dish .by { font-size: 12px; color: var(--ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .dish .pr { font-weight: 800; font-size: 15px; margin-top: 2px; }
+  .mtag { position: absolute; top: 8px; left: 8px; z-index: 2; font-size: 10px; font-weight: 800; color: #8E1B1B; background: #FFF4E3; border-radius: 6px; padding: 2px 6px; box-shadow: 0 1px 4px #0002; }
+  .mtag.maa { background: #8E1B1B; color: #FFF4E3; }
+  .hrow.ess .prod { flex: 0 0 140px; }
+  .hrow.ess .prod .img { height: 130px; }
+  .momnote { margin: 34px 24px 160px; text-align: center; }
+  .momnote p { font-family: "Kalam", cursive; font-size: 25px; line-height: 1.2; color: #4A1410; }
+  .momnote span { display: block; margin-top: 8px; font-family: "Kalam", cursive; font-size: 18px; color: #8E1B1B; }
+  .phone[data-theme=mom] .bnav .on { color: #8E1B1B; }
+
+  /* prescription sheet */
+  .rxdrop { display: block; border: 2px dashed #D9A867; border-radius: 16px; padding: 26px 16px; text-align: center; background: #FFFBF3; cursor: pointer; }
+  .rxdrop b { display: block; font-size: 16px; margin-top: 6px; }
+  .rxdrop small { color: var(--ink3); }
+  .scan { position: relative; height: 260px; border-radius: 14px; overflow: hidden; background: #f4ede2 center / contain no-repeat; display: grid; place-items: center; }
+  .scan::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 70px; background: linear-gradient(transparent, #FFAE4299, transparent); animation: scan 1.5s ease-in-out infinite alternate; }
+  @keyframes scan { from { transform: translateY(-70px); } to { transform: translateY(260px); } }
+  .scanmsg { text-align: center; font-family: "Kalam", cursive; font-size: 21px; color: #4A1410; margin: 14px 0 4px; min-height: 30px; }
+  .rxi { border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-top: 10px; }
+  .rxi.chk { border-color: #F2C46D; background: #FFF8E8; }
+  .rxi .t { display: flex; justify-content: space-between; gap: 8px; font-weight: 800; font-size: 15px; }
+  .rxi .c { font-size: 12px; color: var(--ink3); margin-top: 2px; }
+  .rxi .f { font-size: 13px; margin-top: 6px; color: var(--ink2); font-weight: 600; }
+  .badge { font-size: 10px; font-weight: 800; border-radius: 6px; padding: 2px 6px; flex: none; height: fit-content; }
+  .badge.Rx { background: #FDE8E8; color: #B42318; } .badge.OTC { background: #E3F6EC; color: #137a4a; } .badge.non_drug { background: #E6F0FF; color: var(--blue); }
+  .why { font-size: 12px; color: #8A5A00; margin-top: 6px; font-weight: 600; }
+  .pick { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .pick button { border: 1.5px solid #F2C46D; border-radius: 10px; padding: 5px 9px; font-size: 12px; font-weight: 700; background: #fff; }
+  .rxi .x { border: 0; background: none; color: var(--ink3); font-size: 20px; line-height: 1; padding: 0 2px; }
+  .rxi .tagm { font-size: 11.5px; color: #8E1B1B; font-weight: 800; margin-top: 4px; }
+  .rxi .more { border: 0; background: none; color: #8E1B1B; font-weight: 800; font-size: 12.5px; margin-top: 8px; padding: 0; }
+  .rxi .info { margin-top: 8px; background: #FFF8EE; border: 1px solid #F3E2C6; border-radius: 12px; padding: 10px 12px; font-size: 12.5px; color: var(--ink2); line-height: 1.5; animation: up .25s ease; }
+  .rxi .info b { color: #4A1410; display: block; margin-top: 6px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .4px; }
+  .sechips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+  .sechips span { background: #fff; border: 1px solid #F0D9B5; border-radius: 8px; padding: 2px 8px; font-size: 11.5px; font-weight: 700; }
+  .rxadd { width: 100%; margin-top: 12px; border: 1.5px dashed #8E1B1B; color: #8E1B1B; background: #FFF8EE; border-radius: 14px; padding: 13px; font-weight: 800; font-size: 14px; }
+  .rxq { margin-top: 12px; border-color: #8E1B1B; }
+  .rxres button { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: #fff; padding: 10px 4px; gap: 8px; animation: up .2s ease; }
+  .rxres .n { font-weight: 800; font-size: 14px; color: var(--ink); } .rxres .m { font-size: 11.5px; color: var(--ink3); }
+  .ixbox { margin-top: 12px; border-radius: 12px; background: #FDECEC; border: 1px solid #F5C2C2; padding: 10px 12px; font-size: 12.5px; color: #7A1A1A; line-height: 1.5; }
+  /* medicine shop (#/meds) + medicine page (#/med/<name>) */
+  .medhead { background: linear-gradient(#FFC870, #FFF4E3); padding-bottom: 12px; position: sticky; top: 0; z-index: 3; }
+  .medhead .topbar { background: none; }
+  .medhead .t { font-weight: 800; font-size: 18px; color: #4A1410; flex: 1; }
+  .medhead .t small { display: block; font-size: 11.5px; font-weight: 600; color: #8E1B1B; }
+  .medhead .search { margin: 0 16px; background: #fff; border-color: #E8C78F; }
+  .medhint { font-family: "Kalam", cursive; color: #4A1410; font-size: 19px; padding: 14px 18px 4px; line-height: 1.35; }
+  .medgrid { padding-top: 10px; }
+  .med .img { background: radial-gradient(circle at 50% 40%, #FFFBF4, #FFEBD0); height: 156px; }
+  .med .img svg { width: 80%; height: 80%; }
+  .med .mb { position: absolute; top: 9px; left: 9px; z-index: 2; }
+  .med .iplus { border-color: #8E1B1B; color: #8E1B1B; box-shadow: 0 2px 6px #8E1B1B33; }
+  .med .istep, .medbuy .istep { background: #8E1B1B; box-shadow: 0 2px 8px #8E1B1B55; }
+  .med .qtag { border-color: #E8C78F; color: #8A5A00; background: #FFF6E6; }
+  .med .mc { font-size: 11.5px; color: var(--ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .med { animation: up .3s ease both; }
+  .medhero { margin: 4px 16px 0; height: 250px; border-radius: 24px; background: radial-gradient(circle at 50% 40%, #FFFBF4, #FFE2B8); display: grid; place-items: center; animation: up .3s ease; }
+  .medhero svg { width: 62%; height: 80%; filter: drop-shadow(0 10px 14px #8a5d3633); }
+  .medd { padding: 16px 16px 200px; }
+  .medd h1 { font-size: 23px; letter-spacing: -.4px; margin: 6px 0 2px; }
+  .medd .mk { font-size: 13px; color: var(--ink3); }
+  .medbuy { display: flex; justify-content: space-between; align-items: center; margin: 14px 0 6px; padding: 14px; border-radius: 16px; background: #FFF8EE; border: 1px solid #F3E2C6; }
+  .medbuy .pr { font-size: 24px; font-weight: 800; } .medbuy .pr small { display: block; font-size: 11px; color: var(--ink3); font-weight: 600; }
+  .medbuy .iplus { width: auto; padding: 0 22px; font-size: 16px; font-weight: 800; border-color: #8E1B1B; color: #8E1B1B; }
+  .medd h4 { font-size: 13px; text-transform: uppercase; letter-spacing: .5px; color: #8E1B1B; margin: 22px 0 8px; }
+  .salts { display: grid; gap: 8px; }
+  .salt { display: flex; justify-content: space-between; align-items: center; border: 1px solid #F0D9B5; background: #fff; border-radius: 14px; padding: 12px 14px; font-weight: 700; font-size: 15px; }
+  .salt span { color: #8E1B1B; font-size: 13px; background: #FFF1E0; border-radius: 8px; padding: 3px 8px; }
+  .medd p { font-size: 14px; color: var(--ink2); line-height: 1.55; margin: 0; }
+  .ixl { display: flex; justify-content: space-between; gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 600; }
+  .eff { font-size: 10.5px; font-weight: 800; border-radius: 6px; padding: 2px 7px; height: fit-content; white-space: nowrap; background: #FFF4D6; color: #8A5A00; }
+  .eff.lt { background: #FDE8E8; color: #B42318; } .eff.se { background: #FFEBDD; color: #B54708; }
+  .rxq2 { font-size: 12.5px; color: #8E1B1B; font-weight: 700; margin-top: 6px; }
+  .rxi .qrow { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; font-size: 13px; color: var(--ink2); font-weight: 700; }
+  .rxi .istep { height: 32px; background: #8E1B1B; box-shadow: none; font-size: 14px; } .rxi .istep button { font-size: 16px; padding: 0 9px; }
+  .rxcartnote { font-size: 13px; color: #4A1410; background: #FFF8EE; border: 1px solid #F3E2C6; line-height: 1.5; }
+  .rxfoot { font-size: 11px; color: var(--ink3); margin-top: 12px; line-height: 1.4; }
+  .rxnote { font-family: "Kalam", cursive; font-size: 18px; color: #4A1410; margin-top: 14px; line-height: 1.35; }
+  .rxnote small { font-family: "Plus Jakarta Sans", sans-serif; font-size: 11px; color: var(--ink3); }
+
+  /* the flight: mom zooms from the top of the screen past the viewer; her saree colour washes in behind */
+  #momfx { position: absolute; inset: 0; z-index: 40; pointer-events: none; overflow: hidden; transition: opacity .4s; }
+  #momfx.bye { opacity: 0; }
+  #momfx .wash { position: absolute; left: 50%; top: 42%; width: 220px; height: 220px; margin: -110px; border-radius: 50%; background: radial-gradient(circle, #FFF4E3 0 40%, #FFD08A 75%, #FFAE42); filter: blur(18px); transform: scale(0); animation: wash 1s .28s cubic-bezier(.6,0,.3,1) forwards; }
+  @keyframes wash { to { transform: scale(7); } }
+  #momfx .streaks { position: absolute; left: 50%; top: 42%; }
+  #momfx .streaks i { position: absolute; left: -1.5px; top: 0; width: 3px; height: 90px; border-radius: 2px; background: linear-gradient(#FFD58A00, #FFD58A, #FFFFFF00); opacity: 0; transform: rotate(var(--r)) translateY(30px); animation: streak .75s ease-out forwards; }
+  @keyframes streak { 30% { opacity: .95; } to { opacity: 0; transform: rotate(var(--r)) translateY(380px) scaleY(1.8); } }
+  #momfx .spk { position: absolute; color: #FFE2A0; font-size: 18px; opacity: 0; text-shadow: 0 0 10px #FFB547; animation: spk .9s ease-out forwards; }
+  @keyframes spk { 30% { opacity: 1; transform: scale(1.3) rotate(20deg); } to { opacity: 0; transform: translateY(70px) scale(.4) rotate(90deg); } }
+  #momfx .fly { position: absolute; left: 50%; top: 0; width: 220px; margin-left: -110px; transform-origin: 50% 40%; animation: fly 1.5s cubic-bezier(.45,0,.25,1) forwards; }
+  @keyframes fly {
+    0% { transform: translate(-40px, -260px) scale(.1) rotate(-16deg); opacity: 0; filter: blur(2px); }
+    14% { opacity: 1; filter: blur(0); }
+    52% { transform: translate(20px, 230px) scale(.95) rotate(6deg); opacity: 1; filter: blur(0); }
+    76% { transform: translate(6px, 470px) scale(2.4) rotate(1deg); opacity: 1; filter: blur(1px); }
+    100% { transform: translate(-10px, 780px) scale(4.8) rotate(-3deg); opacity: 0; filter: blur(10px); } }
+  #momfx.out .wash { transform: scale(7); animation: unwash .9s .15s cubic-bezier(.6,0,.3,1) forwards; }
+  @keyframes unwash { to { transform: translateY(-260px) scale(0); } }
+  #momfx.out .fly { animation: flyout 1s cubic-bezier(.5,0,.6,1) forwards; }
+  @keyframes flyout { 0% { transform: translate(0, 380px) scale(1.5); opacity: 1; } 100% { transform: translate(50px, -280px) scale(.1) rotate(14deg); opacity: 0; } }
+  .pallu { transform-box: fill-box; transform-origin: 50% 100%; animation: flutter .16s ease-in-out infinite alternate; }
+  @keyframes flutter { to { transform: scaleY(1.07) skewX(3deg); } }
+  .steam path { animation: steam 1.4s ease-in-out infinite; }
+  .steam path + path { animation-delay: -.7s; }
+  @keyframes steam { 50% { opacity: .2; transform: translateY(-4px); } }
+  @media (prefers-reduced-motion: reduce) { .momtg .kn, .rxcard .ic, .pallu, .steam path { animation: none; } }
+</style>
+</head>
+<body>
+<div>
+  <div class="tag">Concept prototype · Swiggy-inspired <span class="mode" id="mode"></span></div>
+  <div class="phone" id="phone">
+    <div class="status"><span>9:41</span><span>▮▮▮ 5G ▬</span></div>
+    <div id="view"></div>
+    <div id="top"></div>
+    <div id="float"></div>
+    <div id="toast"></div>
+    <div id="splash">
+      <div class="s2"><div class="clock"><svg viewBox="0 0 176 176"><circle cx="88" cy="88" r="82" fill="none" stroke="#FF5200" stroke-width="7" stroke-linecap="round" stroke-dasharray="515" stroke-dashoffset="515" transform="rotate(-90 88 88)"/></svg><span>🛵</span></div><h2>Food you 🧡, on time.</h2></div>
+      <div class="s1"><svg viewBox="0 0 100 124"><path fill="#fff" d="M50 4C26 4 8 22 8 45c0 10 3 19 9 28l28 44c2 3 8 3 10 0l28-44c6-9 9-18 9-28C92 22 74 4 50 4z"/><path d="M58 22v24h40M2 66h44v20" stroke="#FF5200" stroke-width="8" stroke-linecap="round" fill="none"/></svg></div>
+    </div>
+  </div>
+</div>
+
+<script src="mock-data.js"></script>
+<script>
+/* ================= data layer: live (backend → Swiggy MCP) or mock ================= */
+const params = new URLSearchParams(location.search);
+const MOCK = params.has("mock") || location.protocol === "file:";
+document.getElementById("mode").className = "mode " + (MOCK ? "mock" : "live");
+document.getElementById("mode").textContent = MOCK ? "MOCK DATA" : "LIVE · Swiggy MCP";
+const splash = document.getElementById("splash");
+if (params.has("nosplash")) splash.remove(); else setTimeout(() => splash.remove(), 3000);
+
+const M = window.MOCK;
+const mockRest = r => ({ ...r, img: null, ad: false, open: true, etaText: `${r.eta}-${r.eta + 5} MINS` });
+const mockItem = i => ({ ...i, img: null, inStock: true, custom: false });
+const mockApi = {
+  async addresses() { return { default: M.addresses[0].id, addresses: M.addresses }; },
+  async feed() { return { restaurants: M.restaurants.map(mockRest) }; },
+  async search(q) {
+    const t = q.toLowerCase();
+    return {
+      restaurants: M.restaurants.filter(r => (r.name + r.cuisines).toLowerCase().includes(t)).map(mockRest),
+      dishes: M.restaurants.flatMap(r => r.menu.filter(i => (i.name + i.desc).toLowerCase().includes(t))
+        .map(i => ({ ...mockItem(i), rest: { id: r.id, name: r.name, rating: r.rating, etaText: mockRest(r).etaText } }))),
+    };
+  },
+  async menu(id) { const r = M.restaurants.find(x => x.id === id); return { restaurant: mockRest(r), items: r.menu.map(mockItem) }; },
+  async categories(names) { return { categories: names.map(n => ({ name: n, img: null, emoji: M.dishes.find(d => d[0] === n)?.[1] })) }; },
+  async products(q) {
+    const t = q.toLowerCase(), all = M.instamart.map(p => ({ ...p, img: null, inStock: true }));
+    const hit = all.filter(p => (p.name + p.cat).toLowerCase().includes(t));
+    return { products: hit.length ? hit : all, available: true };
+  },
+};
+async function get(path) {
+  const res = await fetch(path);
+  if (!res.ok) { let m = res.statusText; try { m = (await res.json()).detail || m; } catch {} throw new Error(m); }
+  return res.json();
+}
+const enc = encodeURIComponent;
+const liveApi = {
+  addresses: () => get("/api/addresses"),
+  feed: a => get(`/api/feed?addressId=${enc(a)}`),
+  search: (q, a) => get(`/api/search?q=${enc(q)}&addressId=${enc(a)}`),
+  menu: (id, a) => get(`/api/menu/${enc(id)}?addressId=${enc(a)}`),
+  products: (q, a) => get(`/api/products?q=${enc(q)}&addressId=${enc(a)}`),
+  categories: (names, a) => get(`/api/categories?names=${enc(names.join(","))}&addressId=${enc(a)}`),
+};
+const API = MOCK ? mockApi : liveApi;
+liveApi.mom = a => get(`/api/mom?addressId=${enc(a)}`);
+liveApi.essentials = a => get(`/api/essentials?addressId=${enc(a)}`);
+mockApi.essentials = async () => ({ products: M.instamart.map(p => ({ ...p, img: null, inStock: true })), available: false, source: null });
+liveApi.rx = async file => {
+  const f = new FormData(); f.append("file", file);
+  const res = await fetch("/api/rx", { method: "POST", body: f });
+  if (!res.ok) { let m = res.statusText; try { m = (await res.json()).detail || m; } catch {} throw new Error(m); }
+  return res.json();
+};
+mockApi.mom = async () => {  // rough offline stand-in for backend/comfort.py
+  const W = { fever: /khichdi|soup|dal|idli|stew/i, cold: /soup|stew|coffee|khichdi/i, stomach: /curd rice|khichdi|idli|dal rice|chaas/i, throat: /soup|khichdi|dal|stew/i };
+  const all = M.restaurants.flatMap(r => r.menu.map(i => ({ ...mockItem(i), rest: { id: r.id, name: r.name, rating: r.rating, etaText: mockRest(r).etaText } })));
+  const rails = {};
+  for (const [k, re] of Object.entries(W))
+    rails[k] = all.filter(i => re.test(i.name) && !/chilli|fried|biryani|pulao|thali/i.test(i.name) && !(k === "cold" && /curd/i.test(i.name)))
+      .map(i => ({ ...i, tag: /khichdi|clear soup|curd rice/i.test(i.name) ? "Maa approved" : SYMS.find(s => s[0] === k)[4] }));
+  return { circles: Object.keys(MOM_EMOJI).map(name => ({ name, img: null })), rails };
+};
+// Medicine list lives in our backend (not Swiggy), so it stays live in mock mode; file:// gets a tiny stand-in.
+const drugApi = location.protocol !== "file:"
+  ? { find: q => get(`/api/drugs?q=${enc(q)}`), info: names => get(`/api/drugs/info?${names.map(n => "names=" + enc(n)).join("&")}`) }
+  : { find: async q => ({ results: [["Dolo 650 Tablet", "Paracetamol (650mg)", "OTC"], ["Azithral 500 Tablet", "Azithromycin (500mg)", "Rx"], ["Cetzine Tablet", "Cetirizine (10mg)", "OTC"]]
+        .filter(d => d[0].toLowerCase().includes(q.toLowerCase())).map(([name, composition, schedule]) => ({ name, composition, schedule })) }),
+      info: async names => ({ cards: names.map(() => null), interactions: [] }) };
+mockApi.rx = () => new Promise(ok => setTimeout(() => ok({ items: [
+  { category: "buy", name_as_read: "Dolo 650", matched_brand: "Dolo 650 Tablet", composition: "Paracetamol (650mg)", schedule: "OTC", frequency: "1-0-1", duration: "x 3 days", instructions: "after food", needs_check: false, reasons: [], candidates: [] },
+  { category: "buy", name_as_read: "Azithral 500", matched_brand: "Azithral 500 Tablet", composition: "Azithromycin (500mg)", schedule: "Rx", frequency: "OD", duration: "x 3 days", instructions: "", needs_check: true, reasons: ["verifier_medium"], candidates: ["Azithral 500 Tablet", "Azithral 250 Tablet", "Azilide 500 Tablet"] },
+  { category: "buy", name_as_read: "Montair LC", matched_brand: "Montair-LC Tablet", composition: "Montelukast (10mg) + Levocetirizine (5mg)", schedule: "Rx", frequency: "0-0-1", duration: "x 5 days", instructions: "", needs_check: false, reasons: [], candidates: [] },
+  { category: "advice", name_as_read: "", line: "Steam inhalation BD", needs_check: false, reasons: [], candidates: [] },
+  { category: "advice", name_as_read: "", line: "Plenty of fluids, rest", needs_check: false, reasons: [], candidates: [] },
+] }), 4200));
+
+/* ================= UI constants (local, not from Swiggy) ================= */
+const DISHES = M.dishes, COUPONS = M.coupons;  // category shortcuts and simulated coupons
+const svg = (d, s = 20) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const I = {
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  back: '<path d="M20 12H4M10 6l-6 6 6 6"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  right: '<path d="m9 6 6 6-6 6"/>',
+  heart: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/>',
+  sliders: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+  grid: '<circle cx="7.5" cy="7.5" r="2.8" fill="currentColor"/><circle cx="16.5" cy="7.5" r="2.8" fill="currentColor"/><circle cx="7.5" cy="16.5" r="2.8" fill="currentColor"/><circle cx="16.5" cy="16.5" r="2.8" fill="currentColor"/>',
+  tag: '<path d="M3 12V4h8l10 10-8 8z" fill="currentColor" fill-opacity=".25"/><circle cx="7.5" cy="8" r="1.5"/>',
+  bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z" fill="currentColor" fill-opacity=".25"/>',
+  chef: '<path d="M6 14a4 4 0 1 1 2-7.5 4 4 0 0 1 8 0A4 4 0 1 1 18 14v6H6z" fill="currentColor" fill-opacity=".25"/>',
+  coin: '<circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity=".25"/><path d="M9 8h6M9 11h6M11 8c3 0 3 6 0 6l3 3"/>',
+  bookmark: '<path d="M6 3h12v18l-6-4-6 4z"/>',
+  note: '<rect x="4" y="3" width="13" height="18" rx="2"/><path d="M8 8h5M8 12h5M14 17l5-5 2 2-5 5h-2z"/>',
+  dots: '<circle cx="12" cy="5" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="19" r="1.3" fill="currentColor"/>',
+  user: '<circle cx="10" cy="8" r="4"/><path d="M3 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/>',
+  menu: '<path d="M5 7h14M5 12h14M5 17h14"/>',
+  book: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/>',
+  reorder: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
+  heartcheck: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/><path d="m9 11.5 2 2 4-4"/>',
+  basket: '<path d="M3 10h18l-2 10H5z" fill="currentColor" fill-opacity=".2"/><path d="M8 10l4-6 4 6M9 14v3M15 14v3"/>',
+  cats: '<rect x="4" y="4" width="7" height="7" rx="2"/><path d="M15.5 4 20 11h-9z"/><circle cx="7.5" cy="16.5" r="3.5"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+  pct: '<path d="M3 12V4h8l10 10-8 8z"/><path d="M8 13l4-4"/>',
+};
+const BOWL = `<svg width="30" height="30" viewBox="0 0 24 24"><path fill="#FF5200" d="M2.5 12h19a9.5 9.5 0 0 1-19 0z"/><path fill="#FF5200" opacity=".5" d="M6 11a6 6 0 0 1 12 0z"/><circle cx="12" cy="4" r="1.6" fill="#FF5200"/></svg>`;
+const SVC = [["food", "🍔", "Food"], ["im", "🧺", "Instamart"], ["dine", "🍽️", "Dineout"], ["scenes", "🪩", "Scenes"]];
+const TABS = [["all", "All", I.grid], ["offers", "Offers", I.tag], ["street", "Street Hits", I.bolt], ["gourmet", "Gourmet", I.chef], ["u250", "Under ₹250", I.coin]];
+// Tabs filter the live feed by real fields (offer text, cuisines, rating, cost for two).
+const TABF = { all: () => true, offers: r => r.offer, street: r => /fast food|street|chaat|roll|momo|snack|burger|pizza/i.test(r.cuisines),
+               gourmet: r => (r.rating || 0) >= 4.3, u250: r => r.cost2 && r.cost2 <= 250 };
+const IMQ = [["ORS", "🧃"], ["Fruits", "🍎"], ["Bread", "🍞"], ["Milk", "🥛"], ["Biscuits", "🍪"], ["Tissues", "🧻"]];
+
+/* ================= state ================= */
+const S = {
+  addr: null, addrs: [], feed: null, rests: {}, menus: {},
+  tab: "all", veg: false, fav: new Set(), filters: new Set(), sort: "relevance", menuFilter: null, menuQ: "", collapsed: new Set(),
+  cart: { rest: null, items: {}, note: "" },   // items: id -> {item, qty}; local only, never sent to Swiggy
+  coupon: null, im: {}, imQuery: "ORS", imResult: null, order: null,
+};
+const $view = document.getElementById("view"), $float = document.getElementById("float"), $top = document.getElementById("top");
+const rupee = n => "₹" + Math.round(n);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const remember = rs => rs.forEach(r => (S.rests[r.id] = { ...S.rests[r.id], ...r }));
+const theme = t => (document.getElementById("phone").dataset.theme = t);
+
+function toast(msg) { const t = document.getElementById("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 1800); }
+function sheet(html) {
+  const cur = document.querySelector("#phone > .overlay");
+  if (cur) { cur.firstElementChild.innerHTML = html; return cur; }  // one sheet at a time: update in place, no stacking
+  const o = document.createElement("div"); o.className = "overlay"; o.innerHTML = `<div class="sheet">${html}</div>`; o.onclick = e => { if (e.target === o) o.remove(); }; document.getElementById("phone").appendChild(o); return o; }
+const closeSheet = () => document.querySelectorAll(".overlay").forEach(o => o.remove());
+const go = h => { location.hash = h; };
+
+/* ================= shared pieces ================= */
+const pic = (o, emoji = "🍽") => o.img ? `<img src="${esc(o.img)}" alt="" loading="lazy">` : (o.emoji || emoji);
+const stars = r => r.rating ? `<span class="star">★</span>${r.rating}` : `<span class="sub">New</span>`;
+const vg = v => `<span class="vg ${v ? "" : "nv"}"></span>`;
+const eta = r => r.etaText ? r.etaText.toLowerCase() : "";
+const heart = r => `<span class="heart ${S.fav.has(r.id) ? "on" : ""}" role="button" onclick="fav(event,this,'${esc(r.id)}')">${svg(I.heart, 24)}</span>`;
+const adtag = r => r.ad ? `<span class="ad">AD</span>` : "";
+const open = r => `onclick="go('#/r/${esc(r.id)}')"`;
+function ovl(o) {  // "40% OFF UPTO ₹80" -> big "40% OFF", small "UPTO ₹80"
+  if (!o) return "";
+  const m = o.match(/^(.*?)\s+((?:UPTO|UP TO|ABOVE|AT|ON|DELIVERY)\b.*)$/i);
+  return `<div class="ov"><b>${esc(m ? m[1] : o)}</b><small>${esc(m ? m[2] : "")}</small></div>`;
+}
+const fcard = r => `<div class="fcard click" ${open(r)}><div class="img">${pic(r)}${ovl(r.offer)}${heart(r)}${adtag(r)}</div><div class="name">${esc(r.name)}</div></div>`;
+const mcard = r => `<div class="mcard click" ${open(r)}><div class="img">${pic(r)}${ovl(r.offer)}${adtag(r)}</div><div class="name">${esc(r.name)}</div><div class="meta">${stars(r)} • ${eta(r)}</div><div class="sub">${esc(r.cuisines)}</div></div>`;
+const rc = (r, i = 0) => `<div class="rc click ${r.open === false ? "closed" : ""}" style="--d:${Math.min(i, 8) * 50}ms" ${open(r)}><div class="img">${pic(r)}${ovl(r.offer)}${heart(r)}${adtag(r)}</div>
+  <div class="name">${esc(r.name)}</div><div class="meta">${stars(r)} • ${eta(r)}</div><div class="sub">${esc(r.cuisines)}${r.area ? ` • ${esc(r.area)}` : ""}${r.km != null ? ` • ${r.km} km` : ""}</div></div>`;
+function fav(e, el, id) { e.stopPropagation(); S.fav.has(id) ? S.fav.delete(id) : S.fav.add(id); el.classList.toggle("on"); toast(S.fav.has(id) ? "Added to favourites" : "Removed from favourites"); }
+
+function stepper(id, kind = "food", cls = "") {
+  const qy = kind === "im" ? S.im[id]?.qty : S.cart.items[id]?.qty, a = `'${kind}','${esc(id)}'`;
+  return qy ? `<div class="step ${cls}"><button onclick="event.stopPropagation();qty(${a},-1)">−</button><span class="q ${S._bump === id ? "bump" : ""}">${qy}</span><button onclick="event.stopPropagation();qty(${a},1)">+</button></div>`
+            : `<button class="addbtn ${cls}" onclick="event.stopPropagation();qty(${a},1)">ADD</button>`;
+}
+function bnav(on) {
+  const tabs = [["food", BOWL, "Food"], ["eat", svg(I.heartcheck, 28), "EatRight"], ["re", svg(I.reorder, 28), "Reorder"]];
+  return `<nav class="bnav">${tabs.map(([k, ic, l]) => `<button class="${k === on ? "on" : ""}" onclick="navTab('${k}')">${ic}${l}</button>`).join("")}</nav>`;
+}
+function imnav() {
+  const tabs = [["im", svg(I.basket, 28), "Instamart"], ["cats", svg(I.cats, 28), "Categories"], ["re", svg(I.reorder, 28), "Reorder"], ["deal", svg(I.pct, 28), "Upto 70% off"]];
+  return `<nav class="bnav im">${tabs.map(([k, ic, l]) => `<button class="${k === "im" ? "on" : ""}" onclick="navTab('${k}')">${ic}${l}</button>`).join("")}</nav>`;
+}
+function navTab(k) {
+  if (k === "food") go("#/home"); else if (k === "im") go("#/im");
+  else if (k === "re") S.order ? go("#/placed") : toast("No past orders yet");
+  else toast("Not part of this prototype");
+}
+function svcTab(k) { if (k === "food") go("#/home"); else if (k === "im") go("#/im"); else toast(`${k === "dine" ? "Dineout" : "Scenes"} isn't part of this prototype`); }
+const count = o => Object.values(o).reduce((a, b) => a + b.qty, 0);
+function cartBar(n, sub, to) {
+  const fresh = !$float.querySelector(".cartbar");  // slide up only when the bar first appears
+  return `<button class="cartbar click ${fresh ? "in" : ""}" onclick="go('${to}')"><span>${n} item${n > 1 ? "s" : ""} added<small>${esc(sub)}</small></span><span>View Cart ${svg(I.right, 20)}</span></button>`;
+}
+const foodCartBar = () => { const n = count(S.cart.items); return n ? cartBar(n, S.cart.rest.name, "#/cart") : ""; };
+function loading(rows = 4) {
+  $view.innerHTML = `<div style="padding:16px">${'<div class="skel" style="height:52px;margin-bottom:18px"></div>'}${Array.from({ length: rows }, () => `<div class="skel" style="height:180px;margin-bottom:10px"></div><div class="skel" style="height:16px;width:60%;margin-bottom:24px"></div>`).join("")}</div>`;
+}
+function failed(e, what) {
+  theme("white");
+  $view.innerHTML = `<div class="errbox"><div style="font-size:48px">⚠️</div><b>Couldn't load ${what}</b>The live Swiggy MCP call failed.<code>${esc(e.message)}</code>
+    <button class="primary" style="width:auto;padding:10px 22px;background:var(--orange)" onclick="render()">Retry</button></div>`;
+}
+
+/* hero pieces shared by Food and Instamart */
+function srow(kind) {
+  const im = kind === "im", words = im ? ["ORS", "Bananas", "Bread", "Milk", "Chips"] : kind === "mom" ? ["Khichdi", "Soup", "Curd Rice", "Rasam", "Idli"] : ["Pizza", "Biryani", "Burger", "Momos", "Rolls", "Cake"];
+  return `<div class="srow"><button class="sbar click" onclick="${im ? "imSearch()" : "go('#/search')"}">${im ? "" : svg(I.search, 22)}<span class="ph">Search for '<span class="rot" data-w="${words.join("|")}" data-i="0">${words[0]}</span>'</span>${im ? svg(I.search, 22) : ""}<span class="mic">${svg(im ? I.note : I.mic, 22)}</span></button>
+    ${im ? `<button class="veg bm click" onclick="toast('Saved lists aren\\'t part of this prototype')">${svg(I.bookmark, 22)}</button>`
+         : `<button class="veg click ${S.veg ? "on" : ""}" onclick="vegToggle(this)">VEG<span class="tg"></span></button>`}</div>`;
+}
+const ctabs = () => `<div class="ctabs">${TABS.map(([k, l, ic]) => `<button class="${S.tab === k ? "on" : ""}" data-k="${k}" onclick="setTab('${k}')">${svg(ic, 24)}${l}</button>`).join("")}<i class="bar"></i></div>`;
+const dealEnd = () => Math.ceil((Date.now() + 1000) / 3600000) * 3600000;  // the banner timer counts down to the next full hour
+function countdown() { const s = Math.floor((dealEnd() - Date.now()) / 1000), p = n => String(n).padStart(2, "0"); return `${p(s / 3600 | 0)}:${p((s % 3600) / 60 | 0)}:${p(s % 60)}`; }
+const deal = () => `<button class="deal click" onclick="toast('Use FEAST60 in your cart · simulated coupon')"><span class="e">🍔</span><span class="mid"><h2>60% OFF</h2><p>UP TO ₹120</p><span class="cd"><b>⏱ Ends In</b><span id="cd">${countdown()}</span></span></span><span class="e r">🍕</span></button>`;
+function hero(kind) {
+  const im = kind === "im";
+  return `<div class="hero ${im ? "im" : ""}"><div class="hup">
+    <div class="htop"><button class="loc click" onclick="pickAddr()"><b>${esc(S.addr.label)} ${svg(I.right, 18)}</b><span>${esc(S.addr.line)}</span></button>
+      ${im ? `<button class="pill click" onclick="toast('Simulated perk')">FREE delivery over ₹99</button>`
+           : momPill(false)}
+      <button class="pill prof click" onclick="toast('Profile isn\\'t part of this prototype')"><span class="o"></span>${svg(I.menu, 18)}</button></div>
+    <div class="svc">${SVC.map(([k, e, l]) => `<button class="${k === kind ? "on" : ""}" onclick="svcTab('${k}')"><span class="e">${e}</span>${l}</button>`).join("")}</div></div>
+    <div class="hbody">${srow(kind)}${im ? "" : ctabs() + deal()}</div></div>`;
+}
+function circles() {
+  return `<button class="click" onclick="setTab('u250')"><span class="c u"><i>under</i><b>₹250</b></span>Meals</button>` +
+    S.cats.map(c => `<button class="click" onclick="go('#/search/${enc(c.name)}')"><span class="c ${c.loading ? "skel" : ""}">${c.loading ? "" : pic(c)}</span>${esc(c.name)}</button>`).join("");
+}
+function slideBar() {  // move the tab underline from the previous tab to the new one
+  document.querySelectorAll(".ctabs").forEach(c => {
+    const bar = c.querySelector(".bar"), on = c.querySelector(".on"), prev = c.querySelector(`[data-k="${S._prevTab}"]`) || on;
+    const place = el => { bar.style.left = el.offsetLeft + 10 + "px"; bar.style.width = el.offsetWidth - 20 + "px"; };
+    bar.style.transition = "none"; place(prev); void bar.offsetWidth; bar.style.transition = ""; place(on);
+  });
+  S._prevTab = S.tab;
+}
+function setTab(k) { S.tab = k; render(); }
+function vegToggle(el) { el.classList.toggle("on"); setTimeout(() => { S.veg = !S.veg; render(); }, 230); }
+
+/* ================= cart ================= */
+// Items seen on screen, so qty() can find them by id.
+const seen = {};
+const track = items => items.forEach(i => (seen[i.id] = i));
+function qty(kind, id, d) {
+  S._bump = id;
+  if (kind === "im") {
+    const p = seen["im:" + id], cur = S.im[id]?.qty || 0, n = Math.max(0, cur + d);
+    if (n) S.im[id] = { item: p || S.im[id].item, qty: n }; else delete S.im[id];
+    return render();
+  }
+  const item = seen[id] || S.cart.items[id]?.item, rest = S.rests[item.restId];
+  if (d > 0 && S.cart.rest && S.cart.rest.id !== rest.id && count(S.cart.items)) {
+    sheet(`<h3>Replace cart item?</h3><p class="sub" style="white-space:normal">Your cart contains dishes from ${esc(S.cart.rest.name)}. Do you want to discard the selection and add dishes from ${esc(rest.name)}?</p>
+      <div class="row2"><button class="ghost" onclick="closeSheet()">NO</button><button class="primary" onclick="S.cart={rest:null,items:{},note:''};S.coupon=null;closeSheet();qty('food','${esc(id)}',1)">REPLACE</button></div>`);
+    return;
+  }
+  S.cart.rest = rest;
+  if (location.hash === "#/mom" && !S.cart.note) S.cart.note = MILD;  // Mom Mode orders ask for Mild Prep
+  const n = Math.max(0, (S.cart.items[id]?.qty || 0) + d);
+  if (n) S.cart.items[id] = { item, qty: n }; else delete S.cart.items[id];
+  if (!count(S.cart.items)) { S.cart.rest = null; S.coupon = null; }
+  render();
+}
+function bill() {
+  const total = Object.values(S.cart.items).reduce((s, { item, qty }) => s + item.price * qty, 0);
+  const free = /free/i.test(S.cart.rest?.offer || "") || total >= 199;
+  let disc = 0;
+  if (S.coupon) { const c = S.coupon; if (total < c.min) S.coupon = null; else disc = c.off || Math.min(c.cap, total * c.pct / 100); }
+  const delivery = free ? 0 : 25, gst = Math.round(total * 0.05), platform = 10;
+  return { total, delivery, disc, gst, platform, pay: total + delivery + gst + platform - disc };
+}
+
+/* ================= views ================= */
+function filtered(list) {
+  list = list.filter(r => TABF[S.tab](r) && (!S.veg || r.pureVeg) &&
+    (!S.filters.has("r4") || r.rating >= 4) && (!S.filters.has("fast") || r.eta <= 30) && (!S.filters.has("offers") || r.offer));
+  const by = { rating: (a, b) => (b.rating || 0) - (a.rating || 0), eta: (a, b) => a.eta - b.eta, cost: (a, b) => (a.cost2 || 0) - (b.cost2 || 0) }[S.sort];
+  return by ? [...list].sort(by) : list;
+}
+async function vHome(tk) {
+  theme(S._compact ? "white" : "purple");
+  if (!S.feed) {
+    loading();
+    try { const d = await API.feed(S.addr.id); if (tk !== tok) return; S.feed = d.restaurants; remember(S.feed); }
+    catch (e) { return tk === tok && failed(e, "restaurants"); }
+  }
+  if (!S.cats) {  // category photos load after the feed so they never block the home screen
+    S.cats = DISHES.map(([name]) => ({ name, loading: true }));
+    const addr = S.addr.id;
+    API.categories(DISHES.map(x => x[0]), addr)
+      .then(c => { if (S.addr.id === addr) { S.cats = c.categories.map(x => ({ ...x, emoji: DISHES.find(d => d[0] === x.name)?.[1] })); if (location.hash === "" || location.hash === "#/home") render(); } })
+      .catch(() => { S.cats = DISHES.map(([name, emoji]) => ({ name, emoji })); });
+  }
+  const chip = (k, l) => `<button class="chip ${S.filters.has(k) ? "on" : ""}" onclick="toggleFilter('${k}')">${l}</button>`;
+  const list = filtered(S.feed), live = S.feed.filter(r => r.open !== false);
+  const picks = [...live].sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, 8);
+  const fast = live.filter(r => r.eta).sort((a, b) => a.eta - b.eta).slice(0, 8);
+  const photo = n => S.cats.find(c => c.img && (!n || c.name === n))?.img;
+  const pp = src => src ? `<img src="${esc(src)}" alt="">` : "";
+  $view.innerHTML = `${hero("food")}
+    <div class="sec">Top picks for you</div><div class="hrow">${picks.map(fcard).join("")}</div>
+    <div class="sec">What's on your mind?</div><div class="wom">${circles()}</div>
+    <div class="sec">Fastest delivery near you</div><div class="hrow">${fast.map(mcard).join("")}</div>
+    <div class="promos" id="promos">
+      <div class="promo g click" onclick="toast('Use CAMPUS20 in your cart · simulated coupon')"><span class="flag">STUDENT EXCLUSIVE</span><div class="t"><h3>20% OFF<br>up to ₹80</h3><p>Pocket money? Saved!</p><span class="cta">ORDER NOW</span></div><div class="pp">${pp(photo("Biryani")) || "🍛"}</div></div>
+      <div class="promo o click" onclick="toast('Use WELCOME50 in your cart · simulated coupon')"><span class="flag">NEW HERE?</span><div class="t"><h3>Flat ₹50 OFF</h3><p>On orders above ₹199</p><span class="cta">GRAB NOW</span></div><div class="pp">${pp(photo("Pizza")) || "🍕"}</div></div></div>
+    <div class="chips"><button class="chip" onclick="filterSheet()">Filter ${svg(I.sliders, 18)}</button><button class="chip ${S.sort !== "relevance" ? "on" : ""}" onclick="sortSheet()">Sort by ${svg(I.down, 16)}</button>${chip("fast", "Fast Delivery")}${chip("r4", "Ratings 4.0+")}${chip("offers", "Offers")}</div>
+    <div class="sec" style="margin-top:20px">Top ${list.length} restaurants to explore</div>
+    <div class="list">${list.map(rc).join("") || `<div class="empty"><b>No matches</b>Try another tab or remove a filter</div>`}</div>`;
+  $top.innerHTML = `<div class="compact ${S._compact ? "show" : ""}" id="compact">${srow("food")}${ctabs()}<div class="wom">${circles()}</div></div>`;
+  $float.innerHTML = foodCartBar() + bnav("food");
+  const heroEl = $view.querySelector(".hero");
+  $view.onscroll = () => {
+    const show = $view.scrollTop > heroEl.offsetHeight - 40;
+    if (show === !!S._compact) return;
+    S._compact = show; document.getElementById("compact").classList.toggle("show", show); theme(show ? "white" : "purple");
+  };
+  slideBar();
+}
+function toggleFilter(k) { S.filters.has(k) ? S.filters.delete(k) : S.filters.add(k); render(); }
+function filterSheet() {
+  const o = [["fast", "Fast Delivery", "Under 30 mins"], ["r4", "Ratings 4.0+", ""], ["offers", "Offers", "Free delivery and deals"]];
+  sheet(`<h3>Filter</h3>${o.map(([k, l, s]) => `<button class="opt" onclick="toggleFilter('${k}')"><span>${l}${s ? `<small>${s}</small>` : ""}</span><span class="tg ${S.filters.has(k) ? "on" : ""}"></span></button>`).join("")}
+    <button class="opt" onclick="S.veg=!S.veg;render()"><span>Pure Veg</span><span class="tg ${S.veg ? "on" : ""}"></span></button>`);
+}
+function sortSheet() {
+  const o = [["relevance", "Relevance (default)"], ["eta", "Delivery time"], ["rating", "Rating"], ["cost", "Cost: low to high"]];
+  sheet(`<h3>Sort by</h3>${o.map(([k, l]) => `<button class="opt ${S.sort === k ? "on" : ""}" onclick="S.sort='${k}';closeSheet();render()">${l}<span>${S.sort === k ? "◉" : "○"}</span></button>`).join("")}`);
+}
+function pickAddr() {
+  sheet(`<h3>Select a location</h3>${S.addrs.map((a, i) => `<button class="opt ${S.addr.id === a.id ? "on" : ""}" onclick="setAddr(${i})"><span>${esc(a.label)}<small>${esc(a.line)}</small></span><span>${S.addr.id === a.id ? "◉" : "○"}</span></button>`).join("")}`);
+}
+function setAddr(i) {
+  closeSheet(); if (S.addr.id === S.addrs[i].id) return;
+  S.addr = S.addrs[i]; S.feed = null; S.cats = null; S.menus = {}; S.imResult = null; S.mom.data = null; render();
+}
+
+let searchTimer;
+function vSearch(q, tk) {
+  $view.innerHTML = `<div class="topbar"><button onclick="history.back()">${svg(I.back, 24)}</button><div class="search"><input id="q" placeholder="Search for restaurants and food" value="${esc(q)}"><span class="mic">${svg(I.mic, 20)}</span></div></div><div id="res"></div>`;
+  const inp = document.getElementById("q"), res = document.getElementById("res");
+  const run = async () => {
+    const t = inp.value.trim();
+    if (!t) { res.innerHTML = `<div class="sec">Popular cuisines</div><div class="chips" style="flex-wrap:wrap;padding-top:0">${DISHES.map(([n]) => `<button class="chip" onclick="setQ('${n}')">${n}</button>`).join("")}</div>`; return; }
+    res.innerHTML = `<div style="padding:16px">${'<div class="skel" style="height:150px;margin-bottom:14px"></div>'.repeat(3)}</div>`;
+    let d;
+    try { d = await API.search(t, S.addr.id); } catch (e) { if (tk === tok) res.innerHTML = `<div class="errbox"><b>Search failed</b><code>${esc(e.message)}</code></div>`; return; }
+    if (tk !== tok || inp.value.trim() !== t) return;
+    remember(d.restaurants); d.dishes.forEach(i => { remember([{ id: i.rest.id, name: i.rest.name, rating: i.rest.rating, etaText: i.rest.etaText, ...S.rests[i.rest.id] }]); i.restId = i.rest.id; });
+    track(d.dishes);
+    res.innerHTML = (d.dishes.length ? `<div class="sec">Dishes</div>${d.dishes.map(i => `
+        <div class="item click" onclick="go('#/r/${esc(i.rest.id)}')"><div class="txt"><div class="sub">By ${esc(i.rest.name)}</div><div class="meta" style="margin:2px 0 6px">${stars(i.rest)} • ${eta(i.rest)}</div>${vg(i.veg)}${i.best ? `<span class="best">★ Bestseller</span>` : ""}<h4>${esc(i.name)}</h4><div class="price">${rupee(i.price)}</div></div>
+        <div class="pic"><div class="img">${pic(i)}</div><div class="add">${stepper(i.id)}</div></div></div>`).join("")}` : "") +
+      (d.restaurants.length ? `<div class="sec">Restaurants</div><div class="list" style="padding-bottom:20px">${d.restaurants.map(rc).join("")}</div>` : "") ||
+      `<div class="empty"><b>No results for “${esc(t)}”</b>Try another dish or restaurant</div>`;
+  };
+  // keep the query in the URL so re-renders (e.g. after ADD) don't wipe it
+  inp.oninput = () => { render._h = "#/search/" + enc(inp.value); history.replaceState(null, "", render._h); clearTimeout(searchTimer); searchTimer = setTimeout(run, 400); };
+  run(); if (!q) inp.focus();
+  $float.innerHTML = foodCartBar();
+}
+function setQ(n) { const i = document.getElementById("q"); i.value = n; i.oninput(); }
+
+async function vMenu(id, tk) {
+  theme("dark");
+  if (!S.menus[id]) {
+    loading(3);
+    try { const d = await API.menu(id, S.addr.id); if (tk !== tok) return; S.menus[id] = d; }
+    catch (e) { return tk === tok && failed(e, "this menu"); }
+  }
+  const { restaurant, items: all } = S.menus[id];
+  const r = { ...S.rests[id], ...restaurant }; S.rests[id] = r;
+  all.forEach(i => (i.restId = id)); track(all);
+  const f = S.menuFilter, mq = S.menuQ.trim().toLowerCase();
+  const items = all.filter(i => (!f || (f === "veg" ? i.veg : f === "nv" ? !i.veg : i.best)) && (!mq || (i.name + " " + i.desc).toLowerCase().includes(mq)));
+  const secs = [...new Set(items.map(i => i.section))];
+  S._secs = secs.map(s => id + ":" + s);
+  const canAdd = r.open !== false;
+  const rec = all.filter(i => i.img && i.inStock).sort((a, b) => b.best - a.best).slice(0, 8);
+  const offers = [...(r.offer ? [[r.offer, "ON ALL ITEMS"]] : []),
+    ...COUPONS.map(c => [c.off ? `Flat ₹${c.off} off` : `${c.pct}% off upto ₹${c.cap}`, `USE ${c.code} | ABOVE ₹${c.min}`])];
+  const mchip = (k, inner) => `<button class="chip ${f === k ? "on" : ""}" onclick="S.menuFilter=S.menuFilter==='${k}'?null:'${k}';render()">${inner}</button>`;
+  const recBtn = i => canAdd ? `<button class="plus" onclick="qty('food','${esc(i.id)}',1)"><span class="q ${S._bump === i.id ? "bump" : ""}">${S.cart.items[i.id]?.qty || "+"}</span></button>` : "";
+  $view.innerHTML = `
+    <div class="mh">
+      <div class="bar"><button class="ib" onclick="history.back()">${svg(I.back, 26)}</button><div class="logo">${pic(r)}</div>
+        <span style="display:flex;gap:4px"><button class="ib ring" onclick="toast('Group order isn\\'t part of this prototype')">${svg(I.user, 20)}</button><button class="ib" onclick="toast('Shared! (prototype)')">${svg(I.dots, 22)}</button></span></div>
+      <div class="rx">
+        ${r.rating >= 4.3 && r.cuisines ? `<div class="bestin">🏅 Best in ${esc(r.cuisines.split(",")[0])}</div>` : ""}
+        <div class="row"><div style="min-width:0"><h1>${esc(r.name)}</h1><div class="s2">${eta(r)}${r.area ? ` <i>|</i> ${esc(r.area)} ${svg(I.down, 14)}` : ""}</div></div>
+          ${r.rating ? `<div><div class="rpill">${r.rating} ★</div><div class="rcnt">${esc(r.ratings)} ratings</div></div>` : ""}</div>
+        ${canAdd ? "" : `<div class="closedtag">Closed now · ordering paused</div>`}
+        <div class="offs"><div class="ic">%</div><div class="slides" id="offs">${offers.map((o, j) => `<div class="s ${j ? "" : "cur"}"><b>${esc(o[0])}</b><span>${esc(o[1])}</span></div>`).join("")}</div><div class="n"><span id="offn">1</span>/${offers.length}</div></div>
+      </div>
+      <div class="fd">Free delivery on orders above <b>₹199</b></div>
+    </div>
+    <div class="msearch">${svg(I.search, 20)}<input id="mq" placeholder="Search for dishes" value="${esc(S.menuQ)}" oninput="S.menuQ=this.value;S._focus='mq';render()"><span class="mic">${svg(I.mic, 20)}</span></div>
+    <div class="chips mchips">${mchip("veg", `<span class="tg ${f === "veg" ? "on" : ""}"></span> Veg`)}${mchip("nv", `<span class="tg nv ${f === "nv" ? "on" : ""}"></span> Non-veg`)}${mchip("best", "★ Bestseller")}</div>
+    ${rec.length && !f && !mq ? `<div class="sec" style="margin-top:18px">Recommended for you</div><div class="hrow" style="padding-bottom:8px">${rec.map(i => `
+      <div class="rec"><div class="img">${pic(i)}${recBtn(i)}</div><div class="nm">${vg(i.veg)} ${esc(i.name)}</div><div class="pr">${rupee(i.price)}</div></div>`).join("")}</div>` : ""}
+    ${secs.map((s, si) => { const col = S.collapsed.has(S._secs[si]), its = items.filter(i => i.section === s); return `<button class="msec ${col ? "col" : ""}" id="sec-${si}" onclick="toggleSec(${si})">${esc(s)} (${its.length})${svg(I.down, 22)}</button>${col ? "" : its.map(i => `
+      <div class="item"><div class="txt">${vg(i.veg)}${i.best ? `<span class="best">★ Bestseller</span>` : ""}<h4>${esc(i.name)}</h4><div class="price">${rupee(i.price)}</div><div class="desc">${esc(i.desc)}</div></div>
+      <div class="pic"><div class="img">${pic(i)}</div><div class="add">${canAdd && i.inStock ? stepper(i.id) : `<button class="addbtn" disabled>${canAdd ? "SOLD OUT" : "CLOSED"}</button>`}</div>${i.custom ? `<div class="cust">Customisable</div>` : ""}</div></div>`).join("")}`; }).join("") || `<div class="empty"><b>Nothing here</b>Clear the search or filter</div>`}
+    <div style="height:170px"></div>`;
+  $float.innerHTML = `<div class="fab"><button class="browse click" onclick="menuSheet('${esc(id)}')">${svg(I.book, 22)}MENU</button></div>` + foodCartBar();
+}
+function toggleSec(si) { const k = S._secs[si]; S.collapsed.has(k) ? S.collapsed.delete(k) : S.collapsed.add(k); render(); }
+function menuSheet(id) {
+  const items = S.menus[id].items, secs = [...new Set(items.map(i => i.section))];
+  sheet(`<h3>Menu</h3>${secs.map((s, si) => `<button class="opt" onclick="closeSheet();document.getElementById('sec-${si}')?.scrollIntoView({behavior:'smooth'})">${esc(s)}<span>${items.filter(i => i.section === s).length}</span></button>`).join("")}`);
+}
+
+function vCart() {
+  if (!count(S.cart.items)) {
+    $view.innerHTML = `<div class="topbar"><button onclick="history.back()">${svg(I.back, 24)}</button><span class="t">Cart</span></div><div class="empty" style="padding-top:120px"><div style="font-size:60px">🛍</div><b>Your cart is empty</b>You can go to home page to view more restaurants<br><br><button class="primary" style="width:auto;padding:12px 24px;background:var(--orange)" onclick="go('#/home')">SEE RESTAURANTS NEAR YOU</button></div>`;
+    $float.innerHTML = ""; return;
+  }
+  const r = S.cart.rest, b = bill();
+  const sugg = (S.menus[r.id]?.items || []).filter(i => !S.cart.items[i.id] && i.inStock).slice(0, 6);
+  $view.innerHTML = `<div class="cart">
+    <div class="topbar"><button onclick="history.back()">${svg(I.back, 24)}</button><span class="t">${esc(r.name)}</span></div>
+    <div class="box">${Object.entries(S.cart.items).map(([id, { item, qty }]) => `
+      <div class="crow"><span class="l">${vg(item.veg)} ${esc(item.name)}</span>${stepper(id, "food", "sm")}<b>${rupee(item.price * qty)}</b></div>`).join("")}
+      <div class="crow"><button class="link" onclick="go('#/r/${esc(r.id)}')">+ Add more items</button><button class="link" onclick="noteSheet()">✎ ${S.cart.note ? "Edit" : "Add"} cooking requests</button></div>
+      ${S.cart.note ? `<div class="sub" style="white-space:normal">“${esc(S.cart.note)}”</div>` : ""}</div>
+    ${sugg.length ? `<div class="box"><h5>Complete your meal with</h5><div class="sugg">${sugg.map(i => `<div class="sg"><div class="img">${pic(i)}</div>${esc(i.name)}<br><b>${rupee(i.price)}</b>${stepper(i.id)}</div>`).join("")}</div></div>` : ""}
+    <div class="box"><h5>Savings corner</h5><button class="opt" style="border:0;padding:4px 0" onclick="couponSheet()"><span>🏷 ${S.coupon ? `<b>${S.coupon.code}</b> applied` : "Apply coupon"}</span><span>${S.coupon ? `<u style="color:var(--red)" onclick="event.stopPropagation();S.coupon=null;render()">Remove</u>` : "›"}</span></button></div>
+    <div class="box bill"><h5>Bill details <span class="sim">ESTIMATE</span></h5>
+      <div class="crow"><span>Item total</span><span>${rupee(b.total)}</span></div>
+      <div class="crow"><span>Delivery fee${r.km != null ? ` | ${r.km} km` : ""}</span><span class="${b.delivery ? "" : "green"}">${b.delivery ? rupee(b.delivery) : "FREE"}</span></div>
+      ${b.disc ? `<div class="crow green"><span>Item discount</span><span>−${rupee(b.disc)}</span></div>` : ""}
+      <div class="crow"><span>Platform fee</span><span>${rupee(b.platform)}</span></div>
+      <div class="crow"><span>GST & restaurant charges</span><span>${rupee(b.gst)}</span></div>
+      <div class="crow total"><span>To pay</span><span>${rupee(b.pay)}</span></div></div>
+  </div>`;
+  $float.innerHTML = `<div class="paybar"><button class="to" onclick="pickAddr()"><span>📍 Delivering to <b>${esc(S.addr.label)}</b></span><u>Change</u></button><button class="primary click" onclick="paySheet(${b.pay},'food')">Proceed to pay · ${rupee(b.pay)}</button></div>`;
+}
+function noteSheet() {
+  sheet(`<h3>Add cooking requests</h3><textarea id="note" placeholder="e.g. less spicy, no onion">${esc(S.cart.note)}</textarea><button class="primary" onclick="S.cart.note=document.getElementById('note').value.trim();closeSheet();render()">Save</button>`);
+}
+function couponSheet() {
+  const t = bill().total;
+  sheet(`<h3>Apply coupon</h3><span class="sim">SIMULATED COUPONS</span>${COUPONS.map(c => { const ok = t >= c.min; return `<button class="opt" ${ok ? "" : "disabled style='opacity:.5'"} onclick="S.coupon=COUPONS.find(x=>x.code==='${c.code}');closeSheet();render();toast('${c.code} applied')"><span><b>${c.code}</b><small>${c.desc}${ok ? "" : ` · add ${rupee(c.min - t)} more`}</small></span><span style="color:var(--orange);font-weight:700">APPLY</span></button>`; }).join("")}`);
+}
+function paySheet(amt, kind) {
+  sheet(`<h3>Pay ${rupee(amt)}</h3><span class="sim">SIMULATED · no real payment or order</span>
+    ${["UPI (PhonePe / GPay)", "Credit / Debit card", "Cash on delivery"].map(m => `<button class="opt" onclick="placeOrder('${kind}',${amt},'${m}')">${m}<span>›</span></button>`).join("")}`);
+}
+function placeOrder(kind, amt, method) {
+  closeSheet();
+  S.order = { kind, amt, method, what: kind === "im" ? "Essentials" : S.cart.rest.name, rx: kind === "im" && Object.values(S.im).some(x => x.item.rx), at: Date.now() };
+  if (kind === "im") S.im = {}; else if (kind === "food") { S.cart = { rest: null, items: {}, note: "" }; S.coupon = null; }
+  go("#/placed");
+}
+function vPlaced() {
+  const o = S.order; if (!o) return go("#/home");
+  const steps = o.rx ? ["Order placed", "Pharmacist verified your parcha", "Packing your items", "Out for delivery", "Delivered"]
+    : ["Order placed", "Order confirmed", o.kind === "im" ? "Packing your items" : "Food being prepared", "Out for delivery", "Delivered"];
+  const done = Math.min(steps.length, 1 + Math.floor((Date.now() - o.at) / 4000));
+  $view.innerHTML = `<div class="placed"><div class="tick">✓</div><h2>Order placed!</h2><div class="sub" style="white-space:normal">${esc(o.what)}${o.amt != null ? " · " + rupee(o.amt) : ""} · ${o.method}</div><span class="sim">SIMULATED ORDER</span>
+    <div class="track">${steps.map((s, i) => `<div class="tstep ${i < done ? "done" : ""}"><i></i>${s}</div>`).join("")}</div>
+    <button class="primary" style="background:var(--orange)" onclick="go('#/home')">Back to home</button></div>`;
+  $float.innerHTML = "";
+  if (done < steps.length) { clearTimeout(S._t); S._t = setTimeout(() => location.hash === "#/placed" && render(), 4000); }
+}
+
+function prod(p) {
+  const qy = S.im[p.id]?.qty, a = `'im','${esc(p.id)}'`, off = p.mrp > p.price ? Math.round((1 - p.price / p.mrp) * 100) : 0;
+  const btn = !p.inStock ? `<span class="oos">Out of stock</span>`
+    : qy ? `<span class="istep"><button onclick="qty(${a},-1)">−</button><span class="q ${S._bump === p.id ? "bump" : ""}">${qy}</span><button onclick="qty(${a},1)">+</button></span>`
+         : `<button class="iplus click" onclick="qty(${a},1)">+</button>`;
+  return `<div class="prod"><div class="img">${pic(p, "🛒")}<span class="bm">${svg(I.bookmark, 18)}</span><span class="plus">${btn}</span></div>
+    ${p.qty ? `<span class="qtag">${esc(p.qty)}</span>` : ""}<div class="pr">${rupee(p.price)}${off ? `<s>${rupee(p.mrp)}</s>` : ""}</div>${off ? `<div class="off">${off}% OFF</div>` : ""}
+    <div class="pn">${esc(p.name)}${p.ad ? `<span class="adtag">Ad</span>` : ""}</div></div>`;
+}
+function imSearch() {
+  sheet(`<h3>Search Instamart</h3><div class="search">${svg(I.search, 20)}<input id="imq" placeholder="Search for 'ORS'" value="${esc(S.imQuery)}" onkeydown="if(event.key==='Enter')imGo(this.value)"></div>
+    <button class="primary blue" onclick="imGo(document.getElementById('imq').value)">Search</button>`);
+  document.getElementById("imq").focus();
+}
+function imGo(q) { S.imQuery = q.trim() || "ORS"; closeSheet(); render(); }
+async function vInstamart(tk) {
+  theme("im");
+  const bar = () => { const n = count(S.im); return (n ? cartBar(n, "Instamart", "#/imcart") : "") + `<div class="strip"><b>FREE DELIVERY</b> on orders above ₹99</div>` + imnav(); };
+  if (!S.imResult || S.imResult.q !== S.imQuery) {
+    $view.innerHTML = hero("im") + `<div class="grid" style="padding-top:20px">${'<div class="skel" style="height:240px"></div>'.repeat(4)}</div>`; $float.innerHTML = bar();
+    try { const d = await API.products(S.imQuery, S.addr.id); if (tk !== tok) return; S.imResult = { q: S.imQuery, ...d }; }
+    catch (e) { return tk === tok && failed(e, "Instamart"); }
+  }
+  const d = S.imResult;
+  d.products.forEach(p => (seen["im:" + p.id] = p));
+  $view.innerHTML = hero("im") + (d.products.length
+    ? (d.source ? `<div class="farstore">🏫 Instamart doesn't deliver to <b>${esc(S.addr.label)}</b> yet. Showing <b>live stock from a ${esc(d.source)} store</b>: what a campus store would carry.</div>` : "") +
+      `<div class="imcats">${IMQ.map(([q, e]) => `<button class="click ${S.imQuery === q ? "on" : ""}" onclick="imGo('${q}')"><span>${e}</span>${q}</button>`).join("")}</div>
+       <div class="sec">Results for “${esc(d.q)}”</div><div class="grid">${d.products.map(prod).join("")}</div>`
+    : `<div class="gap"><div class="gi">🏫</div><b>Instamart isn't delivering to ${esc(S.addr.label)} yet</b>No store serves this address right now, so groceries and essentials can't reach you here.
+        <small>${MOCK ? "Mock data" : `Checked live: Swiggy Instamart search_products returned 0 items for “${esc(d.q)}”`}</small>
+        <div class="row2"><button class="ghost" onclick="pickAddr()">Change address</button><button class="primary blue" onclick="go('#/home')">Order food</button></div></div>`);
+  $float.innerHTML = bar();
+}
+function vImCart() {
+  const ids = Object.keys(S.im);
+  if (!ids.length) return go("#/im");
+  const total = ids.reduce((s, id) => s + S.im[id].item.price * S.im[id].qty, 0), fee = total >= 99 ? 0 : 30, pay = total + fee + 5;
+  $view.innerHTML = `<div class="cart"><div class="topbar"><button onclick="history.back()">${svg(I.back, 24)}</button><span class="t">Essentials cart</span></div>
+    <div class="box">${ids.map(id => { const p = S.im[id].item; return `<div class="crow"><span class="l">${esc(p.name)}<br><span class="sub">${esc(p.qty)}</span>${p.rx ? `<br><span class="badge Rx">Rx</span>` : ""}</span>${stepper(id, "im", "sm")}<b>${rupee(p.price * S.im[id].qty)}</b></div>`; }).join("")}
+      <button class="link" onclick="go('#/im')">+ Add more items</button></div>
+    ${ids.some(id => S.im[id].item.rx) ? `<div class="box rxcartnote">📋 <b>Parcha attached</b><br>A licensed pharmacist checks your Rx medicines before dispatch. Your prescription is deleted after this order.</div>` : ""}
+    <div class="box bill"><h5>Bill details <span class="sim">ESTIMATE</span></h5><div class="crow"><span>Item total</span><span>${rupee(total)}</span></div>
+      <div class="crow"><span>Delivery fee</span><span class="${fee ? "" : "green"}">${fee ? rupee(fee) : "FREE"}</span></div><div class="crow"><span>Handling fee</span><span>₹5</span></div>
+      <div class="crow total"><span>To pay</span><span>${rupee(pay)}</span></div></div></div>`;
+  $float.innerHTML = `<div class="paybar"><button class="to" onclick="pickAddr()"><span>📍 Delivering to <b>${esc(S.addr.label)}</b></span><u>Change</u></button><button class="primary click" onclick="paySheet(${pay},'im')">Proceed to pay · ${rupee(pay)}</button></div>`;
+}
+
+/* ================= Mom Mode ================= */
+// Flat illustration drawn here: bun with gajra, bindi, saree pallu streaming like a cape, steel bowl of khichdi.
+const MOM_SVG = `<svg viewBox="0 0 240 320" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<defs><linearGradient id="msari" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFB547"/><stop offset="1" stop-color="#E8641E"/></linearGradient></defs>
+<g class="pallu"><path d="M150 186C150 150 136 118 112 92C88 66 62 46 48 14C40 30 38 52 46 78C58 120 78 156 92 186Z" fill="url(#msari)"/>
+<path d="M48 14C40 30 38 52 46 78C58 120 78 156 92 186" fill="none" stroke="#8E1B1B" stroke-width="9" stroke-linecap="round"/>
+<path d="M48 14C40 30 38 52 46 78C58 120 78 156 92 186" fill="none" stroke="#F2C14E" stroke-width="2.5" stroke-dasharray="1 6" stroke-linecap="round"/></g>
+<path d="M58 296C58 222 80 184 120 180C160 184 182 222 182 296Q120 318 58 296Z" fill="url(#msari)"/>
+<path d="M84 196C110 230 132 262 150 300" stroke="#8E1B1B" stroke-width="12" fill="none"/>
+<path d="M84 196C110 230 132 262 150 300" stroke="#F2C14E" stroke-width="2.5" stroke-dasharray="1 6" stroke-linecap="round" fill="none"/>
+<rect x="108" y="148" width="24" height="36" rx="10" fill="#B5764A"/>
+<circle cx="120" cy="64" r="17" fill="#2A1A14"/>
+<path d="M103 70q17 12 34 0" stroke="#FFFDF5" stroke-width="5.5" stroke-dasharray="0.1 7" stroke-linecap="round" fill="none"/>
+<circle cx="120" cy="116" r="40" fill="#C98A5A"/>
+<path d="M80 116C78 84 98 72 120 74C142 72 162 84 160 116C152 98 138 92 120 93C102 92 88 98 80 116Z" fill="#2A1A14"/>
+<path d="M120 76V93" stroke="#C0392B" stroke-width="3" stroke-linecap="round"/>
+<circle cx="120" cy="103" r="4.2" fill="#C0392B"/>
+<path d="M100 118q6-6 12 0M128 118q6-6 12 0" stroke="#2A1A14" stroke-width="3" fill="none" stroke-linecap="round"/>
+<circle cx="98" cy="130" r="6" fill="#E8826B" opacity=".45"/><circle cx="142" cy="130" r="6" fill="#E8826B" opacity=".45"/>
+<path d="M108 134q12 10 24 0" stroke="#7A2E1E" stroke-width="3" fill="none" stroke-linecap="round"/>
+<circle cx="80" cy="128" r="4.5" fill="#F2C14E"/><circle cx="160" cy="128" r="4.5" fill="#F2C14E"/>
+<path d="M86 204C70 214 70 232 84 240M154 204C170 214 170 232 156 240" stroke="#C98A5A" stroke-width="14" fill="none" stroke-linecap="round"/>
+<path d="M74 238h92a46 30 0 0 1-92 0Z" fill="#C7CED6"/><ellipse cx="120" cy="238" rx="46" ry="9" fill="#F4C542" stroke="#9AA5B1" stroke-width="2"/>
+<g class="steam" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" opacity=".85"><path d="M108 226q-6-9 0-18q6-9 0-18"/><path d="M132 226q-6-9 0-18q6-9 0-18"/></g>
+<circle cx="84" cy="240" r="8" fill="#C98A5A"/><circle cx="156" cy="240" r="8" fill="#C98A5A"/></svg>`;
+const MOM_FACE = MOM_SVG.replace('viewBox="0 0 240 320"', 'viewBox="76 44 88 88"');
+const MILD = "Mild Prep please: kam tel, kam masala, no deep fry";
+const MOM_LINES = [
+  "Aur dekho phone. Pet dard toh hoga hi.",
+  "Maine kaha tha jacket le ke jaana.",
+  "Raat ke 3 baje Maggi? Haan, tabhi.",
+  "Garam paani piya? Jhooth mat bolna.",
+  "Pehle khana, phir dawai. Khaali pet nahi.",
+  "AC thoda kam karo, beta.",
+  "Doctor ne jo bola wahi karna. Google nahi.",
+  "Mujhe pata tha. Mujhe hamesha pata hota hai.",
+];
+// [key, emoji, chip label, rail title, card tag]: the four symptoms from the brief
+const SYMS = [["fever", "🤒", "Fever", "Bukhaar hai? Garam aur halka", "Halka & garam", "Thermometer kahan rakha hai? Dhoondo."],
+              ["cold", "🤧", "Cold & cough", "Sardi-khaansi? Kuch garam lo", "Garam garam", "Dahi bilkul nahi. Sardi hai tumhe."],
+              ["stomach", "🤢", "Pet kharab", "Pet ke liye halka khana", "Pet-friendly", "Bahar ka khaya tha na? Sach batao."],
+              ["throat", "😷", "Gala kharab", "Gale ke liye garam aur soft", "Soft & warm", "Garam paani mein namak. Gargle. Abhi."]];
+const MOM_EMOJI = { "Khichdi": "🍛", "Soup": "🍲", "Curd Rice": "🍚", "Idli": "🍘", "Dal Rice": "🍛", "Rasam": "🥣", "Ginger Tea": "🫖" };
+S.mom = { sym: new Set(JSON.parse(localStorage.getItem("momSym") || '["fever"]')), data: null };
+S.rx = null;
+
+const momPill = on => `<button class="momtg click ${on ? "on" : ""}" aria-pressed="${on}" onclick="momToggle(this)">MOM MODE<span class="trk"><span class="kn">${MOM_FACE}</span></span></button>`;
+function momToggle(el) { const on = !el.classList.contains("on"); el.classList.toggle("on", on); setTimeout(() => momFx(on), 200); }
+function momFx(on) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { S._nag = MOM_LINES[0]; return go(on ? "#/mom" : "#/home"); }
+  document.getElementById("momfx")?.remove();
+  const fx = document.createElement("div");
+  fx.id = "momfx"; fx.className = on ? "in" : "out";
+  const spk = [[18, 22], [78, 30], [30, 50], [70, 58], [22, 70], [82, 78], [50, 38], [40, 86]];
+  fx.innerHTML = `<div class="wash"></div>` + (on ? `<div class="streaks">${Array.from({ length: 16 }, (_, i) => `<i style="--r:${i * 22.5}deg;animation-delay:${(i % 4) * 70}ms"></i>`).join("")}</div>` +
+    spk.map(([x, y], i) => `<span class="spk" style="left:${x}%;top:${y}%;animation-delay:${200 + i * 90}ms">✦</span>`).join("") : "") + `<div class="fly">${MOM_SVG}</div>`;
+  document.getElementById("phone").appendChild(fx);
+  if (on) {
+    setTimeout(() => { S._nag = " "; go("#/mom"); }, 1250);  // switch screens while the wash covers everything
+    setTimeout(() => { fx.classList.add("bye"); setTimeout(() => fx.remove(), 450); typeLine("Aa gayi main. Ab bolo, kya hua?"); }, 1500);
+  } else {
+    go("#/home"); toast("Khana time pe khana, haan? 🧡");
+    setTimeout(() => fx.remove(), 1200);
+  }
+}
+function typeLine(text) {
+  S._nag = text; clearInterval(typeLine._t);
+  const el = document.getElementById("nag"); if (!el) return;
+  let i = 0; typeLine._busy = true;
+  typeLine._t = setInterval(() => {
+    const e = document.getElementById("nag"); if (!e) { clearInterval(typeLine._t); typeLine._busy = false; return; }
+    e.innerHTML = esc(text.slice(0, ++i)) + '<span class="cur"></span>';
+    if (i >= text.length) { clearInterval(typeLine._t); typeLine._busy = false; }
+  }, 28);
+}
+function toggleSym(k) {
+  const on = !S.mom.sym.has(k);
+  on ? S.mom.sym.add(k) : S.mom.sym.delete(k);
+  localStorage.setItem("momSym", JSON.stringify([...S.mom.sym]));
+  render();
+  if (on) typeLine(SYMS.find(s => s[0] === k)[5]);
+}
+function momHero() {
+  return `<div class="hero mom"><div class="hup">
+    <div class="htop"><button class="loc click" onclick="pickAddr()"><b>${esc(S.addr.label)} ${svg(I.right, 18)}</b><span>${esc(S.addr.line)}</span></button>
+      ${momPill(true)}<button class="pill prof click" onclick="toast('Profile isn\\'t part of this prototype')"><span class="o"></span>${svg(I.menu, 18)}</button></div>
+    <div class="mombar"><span class="av">${MOM_FACE}</span><div class="bubble kalam" id="nag">${esc(S._nag ?? MOM_LINES[0])}</div></div></div>
+    <div class="hbody">${srow("mom")}
+      <div class="feel"><b>Kya hua beta?</b><div class="row">${SYMS.map(([k, e, l]) => `<button class="sym ${S.mom.sym.has(k) ? "on" : ""}" onclick="toggleSym('${k}')"><span class="em">${e}</span>${l}</button>`).join("")}</div></div>
+      <div class="sari"></div></div></div>`;
+}
+const dish = i => `<div class="dish"><div class="img">${pic(i)}<span class="mtag ${i.tag === "Maa approved" ? "maa" : ""}">${esc(i.tag)}</span><div class="add">${stepper(i.id)}</div></div>
+  <div class="nm" onclick="go('#/r/${esc(i.rest.id)}')">${vg(i.veg)} ${esc(i.name)}</div><div class="by">${esc(i.rest.name)}${i.rest.etaText ? " · " + eta(i.rest) : ""}</div><div class="pr">${rupee(i.price)}</div></div>`;
+const rxHas = () => !!S.rx?.items.some(i => i.category === "buy");  // an empty list counts as no list
+function rxCard() {
+  const r = rxHas() ? S.rx : null, n = r ? r.items.filter(i => i.category === "buy").length : 0, chk = r ? r.items.filter(i => i.needs_check && !i.confirmed).length : 0;
+  return `<div class="rxcard click" onclick="rxOpen()"><span class="ic">📋</span><div>
+    <h3>${r ? `${n} item${n === 1 ? "" : "s"} on your ${r.typed ? "list" : "parcha"}` : "Doctor ka parcha hai?"}</h3>
+    <p>${r ? (chk ? `${chk} need a quick check before the pharmacist sees it` : "All checked. Ready for the pharmacist.") : "Photo khicho. Swiggy dawai bhi le aayega, khane ke saath."}</p>
+    <span class="rxbtn">${r ? "Review" : "📷 Upload prescription"}</span><small>A pharmacist approves every Rx medicine · photo deleted after reading</small></div></div>`;
+}
+async function vMom(tk) {
+  theme("mom");
+  const bar = () => { const n = count(S.cart.items), m = count(S.im); return (n ? cartBar(n, S.cart.rest.name, "#/cart") : m ? cartBar(m, "Recovery essentials", "#/imcart") : "") + bnav("food"); };
+  if (!S.mom.data) {
+    $view.innerHTML = momHero() + `<div class="sec kalam" style="font-size:22px">Mummy menu dekh rahi hai…</div><div class="hrow">${'<div class="skel" style="flex:0 0 160px;height:220px"></div>'.repeat(3)}</div>`;
+    $float.innerHTML = bar();
+    try {
+      const [d, e] = await Promise.all([API.mom(S.addr.id), API.essentials(S.addr.id).catch(() => null)]);
+      if (tk !== tok) return; S.mom.data = d; S.mom.ess = e;
+    }
+    catch (e) { return tk === tok && failed(e, "Mom Mode"); }
+  }
+  const d = S.mom.data, sel = SYMS.filter(s => S.mom.sym.has(s[0]));
+  const all = Object.values(d.rails).flat();
+  all.forEach(i => { remember([{ id: i.rest.id, name: i.rest.name, rating: i.rest.rating, etaText: i.rest.etaText, ...S.rests[i.rest.id] }]); i.restId = i.rest.id; });
+  track(all);
+  const home = [...new Map(all.map(i => [i.id, i])).values()].sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 10);
+  const rails = sel.length ? sel.map(s => [s[3], d.rails[s[0]] || []]) : [["Ghar jaisa khana", home]];
+  const E = S.mom.ess, ess = E?.products || [];
+  ess.forEach(p => (seen["im:" + p.id] = p));
+  const essHead = !E ? `<span class="sim">UNAVAILABLE</span></div><div class="railsub">Couldn't reach Instamart right now.`
+    : E.available ? `<span class="sim live">LIVE · INSTAMART</span></div><div class="railsub">Recovery basics, delivered with your khana.`
+    : E.source ? `<span class="sim live">LIVE · ${esc(E.source.toUpperCase())} STORE</span></div><div class="railsub">Instamart doesn't reach ${esc(S.addr.label)} yet. This is real stock from a ${esc(E.source)} store: what Mom Mode would bring to campus.`
+    : `<span class="sim">SIMULATED</span></div><div class="railsub">Instamart doesn't reach campus yet.`;
+  $view.innerHTML = momHero() +
+    (S.mom.sym.has("fever") ? `<div class="safety"><span style="font-size:22px">🩺</span><div><b>3+ din se bukhaar?</b><br>Khana baad mein, pehle doctor.</div><button onclick="toast('Campus hospital contact (simulated)')">Campus hospital</button></div>` : "") +
+    rxCard() +
+    `<div class="sec">Mummy ka menu</div><div class="wom mom">${d.circles.map(c => `<button class="click" onclick="go('#/search/${enc(c.name)}')"><span class="c">${c.img ? `<img src="${esc(c.img)}" alt="">` : MOM_EMOJI[c.name] || "🍲"}</span>${esc(c.name)}</button>`).join("")}</div>` +
+    rails.map(([t, list]) => `<div class="sec">${esc(t)}</div><div class="railsub">${new Set(list.map(i => i.rest.id)).size} restaurants near you · Mild Prep on request</div>` +
+      (list.length ? `<div class="hrow">${list.map(dish).join("")}</div>` : `<div class="empty kalam" style="font-size:19px;padding:10px 24px">Aas paas kuch halka nahi mila. Ghar pe hoti toh khichdi bana deti.</div>`)).join("") +
+    `<div class="sec">Dawai ka dabba ${essHead}</div>
+    ${ess.length ? `<div class="hrow ess">${ess.map(prod).join("")}</div>` : ""}
+    <div class="momnote"><p>${esc(MOM_LINES[new Date().getMinutes() % MOM_LINES.length])}</p><span>— Mummy 🧡</span></div>`;
+  $float.innerHTML = bar();
+}
+
+/* prescription: upload -> read (backend/rx) -> student confirms flagged items -> simulated pharmacist */
+const WHY = { verifier_medium: "Handwriting thodi unclear", verifier_low: "Handwriting unclear", verifier_off_list: "Didn't match a known medicine",
+  no_confident_match: "Didn't match a known medicine", readers_disagree: "Our two readers read it differently", verifier_overrode_readers: "Spelling needs a second look",
+  weak_match: "Only a weak match in the drug list", unclear_letters: "Some letters unclear", not_verified: "Couldn't double-check this one" };
+const why = r => r.startsWith("doctr_suggests:") ? `Could also be ${r.slice(15)}` : WHY[r] || r;
+function rxOpen(force) {
+  if (!rxHas()) S.rx = null;  // back to the fresh upload / type choice
+  if (S.rx && !force) return rxReview();
+  sheet(`<h3>Upload prescription</h3><label class="rxdrop"><input type="file" id="rxfile" accept="image/*,application/pdf" hidden onchange="rxRead(this.files[0])"><span style="font-size:40px">📷</span><b>Take a photo or choose a file</b><small>JPG, PNG or PDF · one page works best</small></label>
+    ${S.rx ? "" : `<button class="rxadd click" onclick="S.rx={items:[],typed:true};go('#/meds')">🔍 No parcha handy? Find your medicines</button>`}
+    <p class="sub" style="white-space:normal;margin-top:12px">We read the medicine names, match them to real brands and flag anything unclear for you to confirm. A licensed pharmacist approves Rx medicines. We never suggest medicines.</p>`);
+}
+async function rxRead(file) {
+  if (!file) return;
+  const url = file.type.startsWith("image/") ? URL.createObjectURL(file) : "";
+  const msgs = ["Mummy chashma dhoondh rahi hai 👓", "Doctor ki handwriting… uff", "Dawaiyan match ho rahi hain", "Bas ho gaya, beta"];
+  const sh = document.querySelector(".sheet");
+  sh.innerHTML = `<h3>Reading your prescription</h3><div class="scan" style="background-image:url('${url}')">${url ? "" : `<span style="font-size:60px">📄</span>`}</div><div class="scanmsg" id="scanmsg">${msgs[0]}</div>`;
+  let k = 0;
+  const t = setInterval(() => { const m = document.getElementById("scanmsg"); if (m) m.textContent = msgs[++k % msgs.length]; }, 1800);
+  try { const keep = S.rx?.items.filter(i => i.manual) || []; S.rx = await API.rx(file); S.rx.items.push(...keep); }
+  catch (e) { sh.innerHTML = `<h3>Couldn't read it</h3><div class="errbox" style="margin:16px 0"><code>${esc(e.message)}</code><button class="primary" onclick="closeSheet();rxOpen()">Try again</button></div>`; return; }
+  finally { clearInterval(t); if (url) URL.revokeObjectURL(url); }
+  render(); rxReview();
+}
+S.rxInfo = {};  // medicine name (lowercase) -> leaflet card from /api/drugs/info, or null if not in the dataset
+const rxName = i => (i.confirmed && i.confirmed !== "Pharmacist decides" ? i.confirmed : i.matched_brand) || "";
+const infoBox = c => `<div class="info">${c.price ? `₹${Math.round(c.price)} · ${esc(c.pack)} · ${esc(c.maker)}` : esc(c.maker)}
+  ${c.about ? `<b>What it's for</b>${esc(c.about)}` : `<br><i>Detailed leaflet isn't in our database for this brand.</i>`}
+  ${c.sideEffects?.length ? `<b>Common side effects</b><div class="sechips">${c.sideEffects.map(s => `<span>${esc(s)}</span>`).join("")}</div>` : ""}</div>`;
+function rxItem(i) {
+  const items = S.rx.items, idx = items.indexOf(i), open = i.needs_check && !i.confirmed, nm = rxName(i) || i.name_as_read;
+  const c = S.rxInfo[rxName(i).toLowerCase()], show = S.rx.open === idx;
+  return `<div class="rxi ${open ? "chk" : ""}"><div class="t"><span>${esc(nm)}</span><span style="display:flex;gap:6px;align-items:center">${i.schedule ? `<span class="badge ${i.schedule}">${i.schedule === "non_drug" ? "Non-drug" : i.schedule}</span>` : ""}<button class="x" aria-label="Remove ${esc(nm)}" onclick="rxDel(${idx})">×</button></span></div>
+    ${i.composition ? `<div class="c">${esc(i.composition)}</div>` : ""}<div class="f">${[i.frequency, i.duration, i.instructions].filter(Boolean).map(esc).join(" · ") || (i.manual ? "Dose as your doctor said" : "Dose as advised")}</div>
+    ${i.manual ? `<div class="tagm">✍️ Added by you${i.schedule === "Rx" ? (S.rx.typed ? " · Rx: needs a parcha" : " · not on the parcha, pharmacist will ask") : ""}</div>` : `<div class="c">Written: “${esc(i.name_as_read)}”</div>`}
+    ${open ? `<div class="why">⚠️ ${i.reasons.map(why).map(esc).join(" · ")}</div><div class="pick">${[...new Set([i.matched_brand, ...i.candidates].filter(Boolean))].slice(0, 3).map(c => `<button data-v="${esc(c)}" onclick="rxConfirm(${idx},this.dataset.v)">${esc(c)}</button>`).join("")}<button onclick="rxConfirm(${idx},'Pharmacist decides')">Pharmacist decides</button></div>`
+      : i.confirmed ? `<div class="c" style="color:var(--green);font-weight:700">✓ Confirmed by you</div>` : ""}
+    <div class="qrow"><span>${c?.price ? `${rupee(Math.round(c.price * (i.qty || 1)))} <small style="color:var(--ink3);font-weight:600">${esc(packShort(c.pack))}</small>` : `Qty`}</span>
+      <span class="istep"><button aria-label="Less" onclick="rxQty(${idx},-1)">−</button><span class="q">${i.qty || 1}</span><button aria-label="More" onclick="rxQty(${idx},1)">+</button></span></div>
+    ${c ? `<button class="more" onclick="S.rx.open=${show ? -1 : idx};rxReview()">${show ? "Hide details ⌃" : "Dawai ke baare mein ›"}</button>${show ? infoBox(c) : ""}` : ""}</div>`;
+}
+function rxReview() {
+  const items = S.rx.items, buy = items.filter(i => i.category === "buy"), other = items.filter(i => i.category !== "buy");
+  const pending = buy.filter(i => i.needs_check && !i.confirmed).length, needParcha = S.rx.typed && buy.some(i => i.schedule === "Rx");
+  const pairs = [...new Map((S.rx.ix || []).map(x => [[x.a, x.b].sort().join("+"), x])).values()];
+  const send = !buy.length ? `<button class="primary" disabled style="opacity:.5">Add a medicine first</button>`
+    : pending ? `<button class="primary" disabled style="opacity:.5">Confirm ${pending} first</button>`
+    : needParcha ? `<button class="primary" onclick="rxOpen(true)">Upload parcha for Rx dawai</button>`
+    : `<button class="primary" onclick="rxToCart()">Add to cart</button>`;
+  sheet(`<h3>${S.rx.typed ? "Your medicine list" : "Your prescription"}</h3><span class="sim">${S.rx.typed ? "TYPED BY YOU" : MOCK ? "SAMPLE RESULT" : "READ BY AI · YOU CONFIRM"}</span>
+    ${buy.map(rxItem).join("") || `<div class="rxnote">List abhi khaali hai. Neeche se dawai dhoondo.</div>`}
+    ${pairs.length ? `<div class="ixbox">⚠️ <b>Pharmacist will check these together</b><br>${pairs.map(x => `${esc(x.a)} + ${esc(x.b)} <small>(${esc(x.effect.toLowerCase())} interaction listed)</small>`).join("<br>")}</div>` : ""}
+    <button class="rxadd click" onclick="go('#/meds')">+ Add a medicine yourself</button>
+    ${rxTotal() ? `<div class="rxq2">Estimated MRP total ${rupee(rxTotal())}</div>` : ""}
+    ${other.length ? `<div class="rxnote">${other.map(i => `• ${esc(i.line || i.name_as_read)}${i.category === "continue_previous" ? " <small>(snap your old strip later)</small>" : i.category === "done_in_clinic" ? " <small>(done at the clinic)</small>" : ""}`).join("<br>")}</div>` : ""}
+    <div class="rxfoot">Medicine facts come from an Indian medicine database, shown as-is. Not medical advice: take only what your doctor prescribed.</div>
+    <div class="row2">${needParcha ? "" : `<button class="ghost" onclick="rxOpen(true)">${S.rx.typed ? "Upload parcha" : "Re-upload"}</button>`}${send}</div>`);
+  rxLoadInfo();
+}
+async function rxLoadInfo() {
+  const names = [...new Set(S.rx.items.filter(i => i.category === "buy").map(rxName).filter(Boolean))], key = names.join("|");
+  if (S.rx._ik === key) return;
+  S.rx._ik = key;
+  try {
+    const d = await drugApi.info(names);
+    names.forEach((n, k) => (S.rxInfo[n.toLowerCase()] = d.cards[k]));
+    S.rx.ix = d.interactions;
+  } catch { return; }  // facts are a nice-to-have; the list still works without them
+  if (S.rx?._ik === key && document.querySelector(".sheet .rxi")) rxReview();
+}
+function rxDel(idx) { S.rx.items.splice(idx, 1); S.rx.open = -1; render(); rxReview(); }
+function rxQty(idx, d) {
+  const it = S.rx.items[idx];
+  it.qty = (it.qty || 1) + d;
+  if (it.qty <= 0) return rxDel(idx);
+  render(); rxReview();
+}
+const rxTotal = () => (S.rx?.items || []).filter(i => i.category === "buy")
+  .reduce((s, i) => s + (S.rxInfo[rxName(i).toLowerCase()]?.price || S.medSeen[rxName(i)]?.price || 0) * (i.qty || 1), 0) | 0;
+
+/* ---------- medicine shop: search grid + medicine page. Facts from the medicine dataset; pack art drawn here (the dataset has no photos). ---------- */
+S.medSeen = {}; S.medQ = ""; S.medRes = null;
+const packShort = p => (p || "").replace(/^(strip|bottle|packet|tube|box|vial|sachet|ampoule|pack) of /i, (m, w) => w[0].toUpperCase() + w.slice(1) + " of ");
+const PACK_COL = ["#D1495B", "#2E86AB", "#7B2CBF", "#2A9D8F", "#E07A1F", "#3D5A80", "#43AA8B", "#B5179E"];
+function packArt(r) {
+  const n = r.name || "", c = PACK_COL[[...n].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % PACK_COL.length];
+  const b = esc(n.split(/[\s-]/)[0].toUpperCase().slice(0, 11)), fs = Math.min(15, 104 / Math.max(b.length, 4));
+  const T = (x, y, col = "#fff", s = fs) => `<text x="${x}" y="${y}" text-anchor="middle" font-size="${s}" font-weight="800" fill="${col}" font-family="Plus Jakarta Sans,sans-serif">${b}</text>`;
+  const f = r.form;
+  if (f === "tablet" || f === "capsule") {
+    const pill = (x, y) => f === "capsule" ? `<rect x="${x - 9}" y="${y - 5}" width="18" height="10" rx="5" fill="#fff" stroke="#C5CBD5"/><path d="M${x - 4} ${y - 5}h4v10h-4a5 5 0 0 1 0-10z" fill="${c}"/>`
+      : `<circle cx="${x}" cy="${y}" r="7.5" fill="#fff" stroke="#C5CBD5"/><circle cx="${x}" cy="${y}" r="4.5" fill="${c}" opacity=".22"/>`;
+    return `<svg viewBox="0 0 120 120"><rect x="12" y="24" width="96" height="76" rx="10" fill="#E9ECF1" stroke="#CDD3DC"/><path d="M12 34a10 10 0 0 1 10-10h76a10 10 0 0 1 10 10v12H12z" fill="${c}"/>${T(60, 40)}
+      ${[0, 1].map(row => [0, 1, 2, 3, 4].map(col => pill(24 + col * 18, 61 + row * 22)).join("")).join("")}</svg>`;
+  }
+  if (f === "syrup" || f === "solution" || f === "drops")
+    return `<svg viewBox="0 0 120 120"><rect x="48" y="8" width="24" height="15" rx="3" fill="${f === "drops" ? "#fff" : "#3a3a3a"}" stroke="#bbb"/><path d="M46 23h28v7c11 4 15 11 15 21v52a9 9 0 0 1-9 9H40a9 9 0 0 1-9-9V51c0-10 4-17 15-21z" fill="${f === "drops" ? "#F4F6F9" : "#B5651D"}" stroke="#00000018"/>
+      <rect x="35" y="55" width="50" height="38" rx="4" fill="#fff"/><rect x="35" y="55" width="50" height="10" rx="4" fill="${c}"/>${T(60, 84, c, fs * .85)}</svg>`;
+  if (f === "cream" || f === "gel" || f === "ointment" || f === "lotion")
+    return `<svg viewBox="0 0 120 120"><path d="M10 40h78l12 9v22l-12 9H10l4-20z" fill="#fff" stroke="#CDD3DC"/><rect x="100" y="50" width="12" height="20" rx="3" fill="${c}"/><rect x="10" y="40" width="16" height="40" fill="${c}"/>${T(60, 65, c)}</svg>`;
+  if (f === "powder")
+    return `<svg viewBox="0 0 120 120"><path d="M26 16l6 4 6-4 6 4 6-4 6 4 6-4 6 4 6-4 6 4 6-4v88l-6-4-6 4-6-4-6 4-6-4-6 4-6-4-6 4-6-4-6 4z" fill="${c}"/><rect x="34" y="42" width="52" height="40" rx="6" fill="#fff"/>${T(60, 67, c, fs * .85)}</svg>`;
+  return `<svg viewBox="0 0 120 120"><path d="M30 28l12-10h52v74l-12 10H30z" fill="${c}" opacity=".55"/><rect x="26" y="28" width="68" height="74" rx="4" fill="#fff" stroke="#CDD3DC"/><rect x="26" y="28" width="68" height="20" rx="4" fill="${c}"/>${T(60, 43)}<path d="M40 66h40M40 76h28" stroke="#D6DAE1" stroke-width="5" stroke-linecap="round"/></svg>`;
+}
+const rxIdx = name => (S.rx?.items || []).findIndex(i => rxName(i) === name);
+function medQty(e, name, d) {
+  e?.stopPropagation();
+  if (!S.rx) S.rx = { items: [], typed: true };
+  const k = rxIdx(name), r = S.medSeen[name];
+  if (k < 0 && d > 0 && r) {
+    S.rx.items.push({ category: "buy", manual: true, name_as_read: r.name, matched_brand: r.name, composition: r.composition, schedule: r.schedule, needs_check: false, reasons: [], candidates: [], qty: 1 });
+    toast(r.schedule === "Rx" ? "Added · pharmacist will need your parcha" : "Added to your dawai list");
+  } else if (k >= 0) {
+    const it = S.rx.items[k]; it.qty = (it.qty || 1) + d;
+    if (it.qty <= 0) S.rx.items.splice(k, 1);
+  }
+  S._bump = name;
+  if (document.activeElement?.id === "medq") S._focus = "medq";
+  render();
+}
+function medStep(r, big) {
+  const k = rxIdx(r.name), qy = k >= 0 ? S.rx.items[k].qty || 1 : 0, n = `data-n="${esc(r.name)}"`;
+  return qy ? `<span class="istep" onclick="event.stopPropagation()"><button ${n} aria-label="Less" onclick="medQty(event,this.dataset.n,-1)">−</button><span class="q ${S._bump === r.name ? "bump" : ""}">${qy}</span><button ${n} aria-label="More" onclick="medQty(event,this.dataset.n,1)">+</button></span>`
+    : `<button class="iplus click" ${n} aria-label="Add ${esc(r.name)}" onclick="medQty(event,this.dataset.n,1)">${big ? "ADD" : "+"}</button>`;
+}
+const medCard = (r, i) => `<div class="prod med click" style="animation-delay:${Math.min(i, 8) * 40}ms" onclick="go('#/med/${enc(r.name)}')"><div class="img">${packArt(r)}<span class="badge ${r.schedule} mb">${r.schedule}</span><span class="plus">${medStep(r)}</span></div>
+  ${r.pack ? `<span class="qtag">${esc(packShort(r.pack))}</span>` : ""}<div class="pr">${r.price ? rupee(Math.round(r.price)) : "—"}</div><div class="pn">${esc(r.name)}</div><div class="mc">${esc(r.composition)}</div></div>`;
+function medBar() {
+  const n = (S.rx?.items || []).filter(i => i.category === "buy").reduce((s, i) => s + (i.qty || 1), 0);
+  if (!n) return "";
+  const t = rxTotal();
+  return `<button class="cartbar click ${$float.querySelector(".cartbar") ? "" : "in"}" style="background:#8E1B1B" onclick="S._openRx=1;go('#/mom')"><span>${n} dawai added<small>${t ? `${rupee(t)} est. · ` : ""}pharmacist checks before sending</small></span><span>Review ${svg(I.right, 20)}</span></button>`;
+}
+const medGrid = () => !S.medQ.trim() || S.medQ.trim().length < 2
+  ? `<div class="medhint">Parcha mein jo likha hai, wahi dhoondo.<br><small style="font-size:15px">Apne mann se dawai nahi, beta.</small></div>`
+  : !S.medRes || S.medRes.q !== S.medQ ? `<div class="grid medgrid">${'<div class="skel" style="height:240px"></div>'.repeat(4)}</div>`
+  : S.medRes.results.length ? `<div class="grid medgrid">${S.medRes.results.map(medCard).join("")}</div>`
+  : `<div class="medhint">"${esc(S.medQ)}" nahi mila. Spelling check karo, ya parcha upload karo.</div>`;
+let medT;
+function medFind(q) {
+  S.medQ = q; clearTimeout(medT);
+  const box = document.getElementById("medbody"); if (box) box.innerHTML = medGrid();
+  if (q.trim().length < 2) return;
+  medT = setTimeout(async () => {
+    try {
+      const d = await drugApi.find(q);
+      d.results.forEach(r => (S.medSeen[r.name] = r));
+      S.medRes = { q, results: d.results };
+    } catch (e) { S.medRes = { q, results: [] }; toast("Couldn't search: " + e.message); }
+    if (S.medQ === q) { const b = document.getElementById("medbody"); if (b) b.innerHTML = medGrid(); }  // a newer keystroke wins
+  }, 200);
+}
+function vMeds() {
+  theme("mom");
+  $view.innerHTML = `<div class="medhead"><div class="topbar"><button aria-label="Back" onclick="go('#/mom')">${svg(I.back, 24)}</button><span class="t">Dawai dhoondo<small>Delivered by Swiggy · SIMULATED catalogue</small></span></div>
+    <div class="search">${svg(I.search, 20)}<input id="medq" placeholder="Search medicine, e.g. Dolo 650" autocomplete="off" value="${esc(S.medQ)}" oninput="medFind(this.value)"></div></div>
+    <div id="medbody">${medGrid()}</div>`;
+  $float.innerHTML = medBar();
+  if (!S._focus && !S.medQ) S._focus = "medq";
+}
+async function vMed(name, tk) {
+  theme("mom");
+  let c = S.rxInfo[name.toLowerCase()];
+  if (c === undefined) {
+    $view.innerHTML = `<div class="medhero"><div class="skel" style="width:60%;height:60%"></div></div>`;
+    try { c = (await drugApi.info([name])).cards[0]; } catch { c = null; }
+    if (tk !== tok) return;
+    S.rxInfo[name.toLowerCase()] = c;
+  }
+  const r = { ...S.medSeen[name], ...(c || {}), name };
+  S.medSeen[name] = S.medSeen[name] || r;
+  const salts = (r.composition || "").split("+").map(s => s.trim()).filter(Boolean).map(s => { const m = s.match(/^(.*?)\s*\(([^)]*)\)\s*$/); return m ? [m[1], m[2]] : [s, ""]; });
+  const ix = (r.interactsWith || []).slice(0, 6), cls = e => /life/i.test(e) ? "lt" : /serious|severe/i.test(e) ? "se" : "";
+  $view.innerHTML = `<div class="topbar" style="background:#FFF4E3"><button aria-label="Back" onclick="history.back()">${svg(I.back, 24)}</button><span class="sim" style="margin:0">SIMULATED CATALOGUE</span></div>
+    <div style="background:linear-gradient(#FFF4E3,#fff)"><div class="medhero">${packArt(r)}</div></div>
+    <div class="medd"><span class="badge ${r.schedule}">${r.schedule === "Rx" ? "Rx · needs a prescription" : "OTC"}</span>
+      <h1>${esc(r.name)}</h1><div class="mk">${esc(r.maker || "")}${r.pack ? ` · ${esc(packShort(r.pack))}` : ""}</div>
+      <div class="medbuy"><span class="pr">${r.price ? rupee(Math.round(r.price)) : "Price at pharmacy"}<small>MRP per pack, incl. taxes</small></span>${medStep(r, true)}</div>
+      ${r.schedule === "Rx" ? `<div class="rxq2">📋 A pharmacist sends this only against your doctor's parcha.</div>` : ""}
+      <h4>Salts in this medicine</h4><div class="salts">${salts.map(([s, d]) => `<div class="salt">${esc(s)}${d ? `<span>${esc(d)}</span>` : ""}</div>`).join("") || `<p>Not listed.</p>`}</div>
+      ${r.about ? `<h4>What it's for</h4><p>${esc(r.about)}</p>` : ""}
+      ${r.sideEffects?.length ? `<h4>Common side effects</h4><div class="sechips">${r.sideEffects.map(s => `<span>${esc(s)}</span>`).join("")}</div>` : ""}
+      ${ix.length ? `<h4>Don't mix without asking your doctor</h4>${ix.map(x => `<div class="ixl">${esc(x.drug)}<span class="eff ${cls(x.effect)}">${esc(x.effect)}</span></div>`).join("")}` : ""}
+      ${c && !r.about ? `<p style="margin-top:18px;color:var(--ink3);font-size:12.5px">Detailed leaflet isn't in our database for this brand.</p>` : ""}
+      <div class="rxfoot" style="margin-top:22px">Facts shown as-is from an Indian medicine database. Not medical advice: take only what your doctor prescribed. Pack picture is an illustration.</div></div>`;
+  $float.innerHTML = medBar();
+}
+function rxConfirm(i, v) { S.rx.items[i].confirmed = v; render(); rxReview(); }
+function rxToCart() {  // medicines join the same Swiggy cart as the essentials; Swiggy sources them, a pharmacist checks Rx at dispatch
+  S.rx.items.filter(i => i.category === "buy").forEach(i => {
+    const n = rxName(i) || i.name_as_read, c = S.rxInfo[n.toLowerCase()] || S.medSeen[n] || {}, id = "med:" + n;
+    S.im[id] = { item: { id, name: n, price: Math.round(c.price || 0), qty: packShort(c.pack) || "As prescribed", rx: i.schedule === "Rx", inStock: true }, qty: (S.im[id]?.qty || 0) + (i.qty || 1) };
+  });
+  S.rx = null; toast("Dawaiyan cart mein 🧡"); go("#/imcart");
+}
+
+/* ================= router ================= */
+let tok = 0;
+async function render() {
+  const tk = ++tok, keep = $view.scrollTop, h = location.hash || "#/home", [, v, arg] = h.split("/");
+  const same = render._h === h; render._h = h;
+  if (!same) { S.menuFilter = null; S.menuQ = ""; S._compact = false; }
+  $view.classList.remove("enter");
+  $view.onscroll = null; $top.innerHTML = ""; theme("white");
+  closeSheet();
+  if (!S.addr) {
+    loading();
+    try { const d = await API.addresses(); if (tk !== tok) return; S.addrs = d.addresses; S.addr = d.addresses.find(a => a.id === d.default) || d.addresses[0]; }
+    catch (e) { return tk === tok && failed(e, "your addresses (is the backend running and logged in?)"); }
+    if (!S.addr) { $view.innerHTML = `<div class="errbox"><b>No saved address</b>Add one in the Swiggy app first.</div>`; return; }
+  }
+  if (v === "search") vSearch(decodeURIComponent(arg || ""), tk);
+  else if (v === "r") await vMenu(decodeURIComponent(arg), tk);
+  else if (v === "cart") vCart();
+  else if (v === "im") await vInstamart(tk);
+  else if (v === "imcart") vImCart();
+  else if (v === "mom") { await vMom(tk); if (S._openRx && tk === tok) { S._openRx = 0; rxHas() && rxReview(); } }
+  else if (v === "meds") vMeds();
+  else if (v === "med") await vMed(decodeURIComponent(arg || ""), tk);
+  else if (v === "placed") vPlaced();
+  else await vHome(tk);
+  if (tk !== tok) return;
+  $view.scrollTop = same ? keep : 0;
+  $view.onscroll?.();
+  if (!same) { $view.dataset.anim = ["home", "im", "mom", undefined].includes(v) ? "fade" : "push"; void $view.offsetWidth; $view.classList.add("enter"); }
+  if (S._focus) { const e = document.getElementById(S._focus); e?.focus(); e?.setSelectionRange(e.value.length, e.value.length); S._focus = null; }
+  S._bump = null;
+}
+addEventListener("hashchange", render);
+render();
+
+/* ambient animations: rotating search hint, deal countdown, offer carousel, promo auto-scroll */
+setInterval(() => document.querySelectorAll(".rot").forEach(el => {
+  const w = el.dataset.w.split("|"), i = (+el.dataset.i + 1) % w.length;
+  el.dataset.i = i; el.textContent = w[i]; el.classList.remove("go"); void el.offsetWidth; el.classList.add("go");
+}), 2600);
+setInterval(() => { const c = document.getElementById("cd"); if (c) c.textContent = countdown(); }, 1000);
+setInterval(() => { if (document.getElementById("nag") && !typeLine._busy) typeLine(MOM_LINES[(MOM_LINES.indexOf(S._nag) + 1) % MOM_LINES.length]); }, 7000);
+setInterval(() => {
+  const o = document.getElementById("offs");
+  if (o && o.children.length > 1) {
+    const s = [...o.children], i = s.findIndex(x => x.classList.contains("cur")), n = (i + 1) % s.length;
+    s.forEach((x, j) => (x.className = "s " + (j === n ? "cur" : j === i ? "old" : "")));
+    document.getElementById("offn").textContent = n + 1;
+  }
+  const p = document.getElementById("promos");
+  if (p && !p.matches(":hover")) { const w = p.firstElementChild.offsetWidth + 12, i = Math.round(p.scrollLeft / w); p.scrollTo({ left: ((i + 1) % p.children.length) * w, behavior: "smooth" }); }
+}, 3200);
+</script>
+</body>
+</html>
