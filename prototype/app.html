@@ -1153,14 +1153,15 @@ async function vMom(tk) {
 /* prescription: upload -> read (backend/rx) -> student confirms flagged items -> simulated pharmacist */
 const WHY = { verifier_medium: "Handwriting thodi unclear", verifier_low: "Handwriting unclear", verifier_off_list: "Didn't match a known medicine",
   no_confident_match: "Didn't match a known medicine", readers_disagree: "Our two readers read it differently", verifier_overrode_readers: "Spelling needs a second look",
-  weak_match: "Only a weak match in the drug list", unclear_letters: "Some letters unclear", not_verified: "Couldn't double-check this one" };
+  weak_match: "Only a weak match in the drug list", similar_names: "Similar medicine names, pick the right one", unclear_letters: "Some letters unclear", not_verified: "Couldn't double-check this one" };
+const RX_BY = { pymupdf: "PDF TEXT", doctr: "docTR", doctr_fallback: "docTR (UNSURE)", gemini: "GEMINI" };
 const why = r => r.startsWith("doctr_suggests:") ? `Could also be ${r.slice(15)}` : WHY[r] || r;
 function rxOpen(force) {
   if (!rxHas()) S.rx = null;  // back to the fresh upload / type choice
   if (S.rx && !force) return rxReview();
   sheet(`<h3>Upload prescription</h3><label class="rxdrop"><input type="file" id="rxfile" accept="image/*,application/pdf" hidden onchange="rxRead(this.files[0])"><span style="font-size:40px">📷</span><b>Take a photo or choose a file</b><small>JPG, PNG or PDF · one page works best</small></label>
     ${S.rx ? "" : `<button class="rxadd click" onclick="S.rx={items:[],typed:true};go('#/meds')">🔍 No parcha handy? Find your medicines</button>`}
-    <p class="sub" style="white-space:normal;margin-top:12px">We read the medicine names, match them to real brands and flag anything unclear for you to confirm. A licensed pharmacist approves Rx medicines. We never suggest medicines.</p>`);
+    <p class="sub" style="white-space:normal;margin-top:12px">We read the medicine names, match them to real brands and flag anything unclear for you to confirm. A licensed pharmacist approves Rx medicines. We never suggest medicines.<br><small>Read on our server with docTR; if the handwriting is unclear the photo is also sent to Google Gemini. Deleted after reading.</small></p>`);
 }
 async function rxRead(file) {
   if (!file) return;
@@ -1170,7 +1171,8 @@ async function rxRead(file) {
   sh.innerHTML = `<h3>Reading your prescription</h3><div class="scan" style="background-image:url('${url}')">${url ? "" : `<span style="font-size:60px">📄</span>`}</div><div class="scanmsg" id="scanmsg">${msgs[0]}</div>`;
   let k = 0;
   const t = setInterval(() => { const m = document.getElementById("scanmsg"); if (m) m.textContent = msgs[++k % msgs.length]; }, 1800);
-  try { const keep = S.rx?.items.filter(i => i.manual) || []; S.rx = await API.rx(file); S.rx.items.push(...keep); }
+  // real OCR chain (backend/rx) even when Swiggy data is mocked
+  try { const keep = S.rx?.items.filter(i => i.manual) || []; S.rx = await (location.protocol !== "file:" ? liveApi.rx : mockApi.rx)(file); S.rx.items.push(...keep); }
   catch (e) { sh.innerHTML = `<h3>Couldn't read it</h3><div class="errbox" style="margin:16px 0"><code>${esc(e.message)}</code><button class="primary" onclick="closeSheet();rxOpen()">Try again</button></div>`; return; }
   finally { clearInterval(t); if (url) URL.revokeObjectURL(url); }
   render(); rxReview();
@@ -1200,7 +1202,8 @@ function rxReview() {
     : pending ? `<button class="primary" disabled style="opacity:.5">Confirm ${pending} first</button>`
     : needParcha ? `<button class="primary" onclick="rxOpen(true)">Upload parcha for Rx dawai</button>`
     : `<button class="primary" onclick="rxToCart()">Add to cart</button>`;
-  sheet(`<h3>${S.rx.typed ? "Your medicine list" : "Your prescription"}</h3><span class="sim">${S.rx.typed ? "TYPED BY YOU" : MOCK ? "SAMPLE RESULT" : "READ BY AI · YOU CONFIRM"}</span>
+  sheet(`<h3>${S.rx.typed ? "Your medicine list" : "Your prescription"}</h3><span class="sim">${S.rx.typed ? "TYPED BY YOU" : S.rx.method ? `READ BY ${RX_BY[S.rx.method] || S.rx.method} · YOU CONFIRM` : "SAMPLE RESULT"}</span>
+    ${S.rx.notes?.length ? `<div class="rxfoot" style="margin-top:6px">${S.rx.notes.map(esc).join(" · ")}</div>` : ""}
     ${buy.map(rxItem).join("") || `<div class="rxnote">List abhi khaali hai. Neeche se dawai dhoondo.</div>`}
     ${pairs.length ? `<div class="ixbox">⚠️ <b>Pharmacist will check these together</b><br>${pairs.map(x => `${esc(x.a)} + ${esc(x.b)} <small>(${esc(x.effect.toLowerCase())} interaction listed)</small>`).join("<br>")}</div>` : ""}
     <button class="rxadd click" onclick="go('#/meds')">+ Add a medicine yourself</button>

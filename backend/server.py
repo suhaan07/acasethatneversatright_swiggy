@@ -265,8 +265,6 @@ async def rx(file: UploadFile):
             return await read_prescription(path)
         except QuotaError as e:
             raise HTTPException(503, str(e))
-        except KeyError:
-            raise HTTPException(503, "GEMINI_API_KEY is not set (add it to .env)")
 
 
 @app.get("/oauth/callback", response_class=HTMLResponse)

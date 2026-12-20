@@ -1,182 +1,161 @@
-"""Prescription reader: photo/PDF -> list of items with a matched brand and a needs_check flag.
+"""Prescription reader: photo/PDF -> medicines with a matched brand and a needs_check flag.
 
-Pipeline (HeyDoc-style tiers, plus cross-checks):
-  1. Render pages (PyMuPDF for PDFs).
-  2. Readers: 1-2 Gemini vision models transcribe each Rx line as written (structured JSON + line boxes).
-     docTR runs locally in parallel as an independent, non-guessing letter reader.
-  3. Drug list: every reading is fuzzy-matched to ~246k Indian brands -> candidate shortlist.
-  4. Verifier: a Gemini model looks at the zoomed crop of the line and picks a candidate (or NONE).
-  5. Flags: any disagreement (readers, verifier, docTR, weak match) sets needs_check with reasons.
-Nothing here decides alone: needs_check items go to the student, Rx items to the pharmacist.
+OCR is HeyDoc's tiered chain (ported from digitaltwinchallenge/backend/twin/documents/ocr.py):
+  1. PDF with a real text layer             -> PyMuPDF text
+  2. Photo / scanned PDF                    -> HeyDoc preprocessing -> docTR (local, free)
+  3. docTR unsure (conf < 0.80) or garbled  -> Gemini Vision transcription (only with GEMINI_API_KEY)
+Then each line is matched against ~246k Indian brands (drugs.py). Nothing decides alone:
+needs_check items go to the student, Rx items to the pharmacist.
 """
 import asyncio
-import hashlib
 import io
 import json
 import os
+import re
+import time
 from pathlib import Path
-from typing import Literal
 
-import numpy as np
-from google import genai
-from google.genai import types
-from PIL import Image
-from pydantic import BaseModel, Field
-from rapidfuzz import fuzz
+from .drugs import FORMS, form_of, index, norm
 
-from .drugs import FORMS, DrugIndex, index, norm
-
-READERS = [m for m in os.environ.get("RX_READERS", "gemini-3.6-flash,gemini-3.5-flash").split(",") if m]
-VERIFIER = os.environ.get("RX_VERIFIER", "gemini-3.6-flash")
-CACHE = os.environ.get("RX_CACHE_DIR")  # experiments only: reuse identical Gemini calls across runs
-TRIES = 6
-_slots = asyncio.Semaphore(int(os.environ.get("RX_PARALLEL", "4")))  # free-tier keys have low requests-per-minute
-
-
-class Item(BaseModel):
-    line_text: str = Field(description="The whole handwritten line, letter by letter as written.")
-    name_as_read: str = Field(description="Medicine or product name with its strength, copied letter by letter as the ink looks. Do not correct it to a drug you know.")
-    alternatives: list[str] = Field(description="Other plausible readings of the name when letters are unclear. Empty if clear.")
-    unclear: bool
-    form: str = Field(description="tablet, capsule, syrup, ointment, cream, drops, solution, injection, powder, other, or empty")
-    frequency: str
-    duration: str
-    instructions: str
-    category: Literal["buy", "done_in_clinic", "continue_previous", "advice"]
-    kind: Literal["drug", "non_drug", "none"]
-    box_2d: list[int] = Field(description="Box around the whole line: [ymin, xmin, ymax, xmax], each 0-1000.")
-
-
-class Reading(BaseModel):
-    items: list[Item]
-
-
-class Verdict(BaseModel):
-    line: int = Field(description="The line number given before the image.")
-    letters_seen: str = Field(description="The medicine name spelled out letter by letter as it appears in the ink.")
-    choice: str = Field(description="Exactly one candidate name copied from the list, or NONE.")
-    confidence: Literal["high", "medium", "low"]
-
-
-class Verdicts(BaseModel):
-    lines: list[Verdict]
-
-
-READ_PROMPT = """You are helping a pharmacist read a doctor's handwritten prescription from India.
-List every treatment or instruction line (usually under Rx). Skip the letterhead, patient details, complaints, diagnosis, dates and signature.
-Rules:
-- name_as_read: copy the letters you actually see, including the strength (e.g. "Levoflox 500"). Do NOT replace the word with a drug you know when the letters differ. Similar real brands differ by one letter (Levoflox / Levofox, Mupimet / Mupinet).
-- If any letter is uncertain set unclear=true and list alternatives.
-- Abbreviations: Tab, Cap, Syp, Oint, Inj; OD once daily, BD twice, TDS thrice, HS bedtime, SOS when needed, 1-0-1 = morning-afternoon-night.
-- category: buy = to purchase; done_in_clinic = dressing, procedure or injection given at the clinic; continue_previous = "continue previous/same medicines" without names; advice = rest, fluids, diet, review, tests.
-- kind: drug = a medicine; non_drug = sunscreen, soap, face wash, bandage, device; none = advice.
-- box_2d: tight box around the whole line, [ymin, xmin, ymax, xmax] normalised to 0-1000."""
-
-VERIFY_PROMPT = """Each numbered image below is one handwritten line from a doctor's prescription, followed by its candidate list.
-For every line:
-1. Find the medicine name and spell out the letters you see in letters_seen.
-2. Choose the candidate whose spelling matches the ink letter by letter. Candidates can differ by a single letter, so compare carefully (count the letters; check l/f/t, n/m/ri, c/e, o/a). The strength written next to the name helps pick the variant.
-3. If no candidate matches the ink, answer NONE. Do not pick a candidate just because it is a common drug.
-Return one entry per line number."""
-
-_client = None
-
-
-def client() -> genai.Client:
-    global _client
-    if _client is None:
-        _client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-    return _client
-
-
-def _jpeg(img: Image.Image, q: int = 90) -> bytes:
-    b = io.BytesIO()
-    img.convert("RGB").save(b, "JPEG", quality=q)
-    return b.getvalue()
+DIGITAL_CHAR_THRESHOLD = 50
+DOCTR_CONF_THRESHOLD = 0.80
+DOCTR_MIN_CHARS = 20
+GEMINI_MODEL = os.environ.get("RX_GEMINI_MODEL", "gemini-3.5-flash")
+IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff"}
+OCR_PROMPT = (
+    "This is a doctor's prescription from India. Transcribe ALL text exactly as written, including handwriting, "
+    "one output line per written line. Do not interpret, correct or summarise. Copy medicine names letter by letter "
+    "even if they look misspelt. For uncertain handwritten words wrap your best guess in [brackets]."
+)
 
 
 class QuotaError(RuntimeError):
     pass
 
 
-async def _gemini(model: str, parts: list[str | bytes], schema: type[BaseModel]) -> BaseModel:
-    """parts: prompt strings and JPEG bytes, in order."""
-    h = hashlib.sha256((model + schema.__name__).encode())
-    for x in parts:
-        h.update(x if isinstance(x, bytes) else x.encode())
-    key = h.hexdigest()
-    path = Path(CACHE) / f"{key}.json" if CACHE else None
-    if path and path.exists():
-        return schema.model_validate_json(path.read_text())
-    for attempt in range(TRIES):
-        try:
-            async with _slots:
-                r = await client().aio.models.generate_content(
-                    model=model, contents=[types.Part.from_bytes(data=x, mime_type="image/jpeg") if isinstance(x, bytes) else x for x in parts],
-                    config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=schema))
-            out = schema.model_validate_json(r.text)
-            break
-        except Exception as e:  # transient 429/503: back off (5s..80s); anything else fails fast
-            if "PerDay" in str(e):  # daily free-tier cap: retrying won't help until tomorrow
-                raise QuotaError(f"{model}: daily Gemini quota used up (free tier). Enable billing or switch RX_READERS/RX_VERIFIER.") from e
-            if attempt == TRIES - 1 or not any(c in str(e)[:40] for c in ("429", "500", "503", "504")):
-                raise
-            await asyncio.sleep(5 * 2 ** min(attempt, 4))
-    if path:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(out.model_dump_json())
-    return out
+# ---------- OCR tiers (HeyDoc) ----------
+
+def _pdf_layer(path: Path) -> str:
+    if path.suffix.lower() != ".pdf":
+        return ""
+    import pymupdf
+    with pymupdf.open(str(path)) as doc:
+        text = "\n".join(p.get_text("text") for p in doc).strip()
+    return text if len(text) >= DIGITAL_CHAR_THRESHOLD else ""
 
 
-def load_pages(path: str | Path, dpi: int = 200) -> list[Image.Image]:
-    path = Path(path)
+def looks_like_garbage(text: str) -> bool:
+    """docTR can be confidently wrong on rotated photos: mostly 1-2 character 'words'."""
+    tokens = text.split()
+    return not tokens or sum(len(t) <= 2 for t in tokens) / len(tokens) > 0.5
+
+
+_doctr_model = None
+
+
+def _doctr(path: Path) -> tuple[str, float]:
+    global _doctr_model
+    from doctr.io import DocumentFile
+    from doctr.models import ocr_predictor
+    from .preprocessing import AutoAdaptiveConfig, preprocess_for_ocr
+    if _doctr_model is None:
+        _doctr_model = ocr_predictor(pretrained=True)
+    prepped = preprocess_for_ocr(path, cfg=AutoAdaptiveConfig())
+    try:
+        if prepped:
+            doc = DocumentFile.from_images([str(p) for p in prepped])
+        else:  # preprocessing failed: OCR the original
+            doc = DocumentFile.from_pdf(str(path)) if path.suffix.lower() == ".pdf" else DocumentFile.from_images([str(path)])
+        lines, confs = [], []
+        for page in _doctr_model(doc).pages:
+            for block in page.blocks:
+                for line in block.lines:
+                    lines.append(" ".join(w.value for w in line.words))
+                    confs.extend(w.confidence for w in line.words)
+    finally:
+        for p in prepped:  # cleaned-up copies of the prescription: never keep them
+            p.unlink(missing_ok=True)
+    return "\n".join(lines).strip(), (sum(confs) / len(confs) if confs else 0.0)
+
+
+def _images(path: Path):
+    from PIL import Image
     if path.suffix.lower() == ".pdf":
-        import fitz
-        with fitz.open(path) as doc:
-            return [Image.frombytes("RGB", (p.width, p.height), p.samples)
-                    for p in (pg.get_pixmap(dpi=dpi) for pg in doc)]
-    return [Image.open(path).convert("RGB")]
+        import pymupdf
+        with pymupdf.open(str(path)) as doc:
+            for page in doc:
+                pix = page.get_pixmap(matrix=pymupdf.Matrix(200 / 72, 200 / 72))
+                yield Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+    else:
+        yield Image.open(str(path)).convert("RGB")
 
 
-_doctr = None
+def _gemini(path: Path) -> str | None:
+    """None when no key. Raises QuotaError on the free tier's daily cap (retrying won't help)."""
+    key = os.environ.get("GEMINI_API_KEY")
+    if not key:
+        return None
+    from google import genai
+    from google.genai import types
+    client = genai.Client(api_key=key)
+    pages = []
+    for img in _images(path):
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        text = ""
+        for attempt in range(3):
+            try:
+                r = client.models.generate_content(model=GEMINI_MODEL, contents=[
+                    types.Part.from_bytes(data=buf.getvalue(), mime_type="image/png"), OCR_PROMPT])
+                text = (r.text or "").strip()
+                break
+            except Exception as e:
+                if "PerDay" in str(e):
+                    raise QuotaError(f"{GEMINI_MODEL}: daily Gemini quota used up (free tier). Enable billing or set RX_GEMINI_MODEL.") from e
+                if attempt < 2:
+                    time.sleep((attempt + 1) * 5)
+        pages.append(text)
+    return "\n".join(pages)
 
 
-def doctr_words(img: Image.Image) -> list[dict]:
-    """docTR words with centres in 0-1000 page coordinates (local, free, no guessing)."""
-    global _doctr
-    if _doctr is None:
-        from doctr.models import ocr_predictor
-        _doctr = ocr_predictor(pretrained=True)
-    page = _doctr([np.array(img)]).pages[0]
-    out = []
-    for block in page.blocks:
-        for line in block.lines:
-            for w in line.words:
-                (x0, y0), (x1, y1) = w.geometry
-                out.append({"text": w.value, "conf": w.confidence, "x": (x0 + x1) * 500, "y": (y0 + y1) * 500})
-    return out
+def extract_text(path: Path) -> dict:
+    notes: list[str] = []
+    layer = _pdf_layer(path)
+    if layer:
+        return {"text": layer, "method": "pymupdf", "confidence": 1.0, "notes": notes}
+    text, conf = _doctr(path)
+    method = "doctr"
+    if len(text) < DOCTR_MIN_CHARS or conf < DOCTR_CONF_THRESHOLD or looks_like_garbage(text):
+        method = "doctr_fallback"
+        notes.append(f"docTR unsure (confidence {conf:.2f})")
+        g = _gemini(path)
+        if g is None:
+            notes.append("Gemini not configured (add GEMINI_API_KEY to .env); using docTR's reading")
+        elif len(g.strip()) > len(text.strip()):
+            text, method = g, "gemini"
+    return {"text": text, "method": method, "confidence": round(conf, 3), "notes": notes}
 
 
-def _crop(img: Image.Image, box: list[int]) -> bytes:
-    y0, x0, y1, x1 = box
-    W, H = img.size
-    h = max(y1 - y0, 20)
-    y0, y1 = max(0, y0 - .6 * h), min(1000, y1 + .6 * h)
-    x0, x1 = max(0, x0 - 30), min(1000, x1 + 30)
-    c = img.crop((int(x0 * W / 1000), int(y0 * H / 1000), int(x1 * W / 1000), int(y1 * H / 1000)))
-    if c.height < 200:  # zoom small crops so the model sees the strokes
-        c = c.resize((int(c.width * 200 / c.height), 200), Image.LANCZOS)
-    return _jpeg(c, 95)
+# ---------- text -> medicines ----------
+
+RX_MARK = re.compile(r"^\s*(?:rx|r/x|℞)\b[\s:.]*", re.I)
+NUM = re.compile(r"^\s*\d+\s*[a-z]?\s*[.,)]?\s+|^\s*\d+\s*[.,)]")  # "1. " "2a " "3, " "3.Syp" (OCR mangles numbering)
+FORM_PREFIX = re.compile(r"^(tablet|tabs|taba|tab|capsule|caps|cap|syrup|syp|susp|inj|oint|cream|gel|drops|drop|lotion|sachet)", re.I)
+BULLET = re.compile(r"^[A-Za-z]\s+(?=[A-Za-z]{3})")  # a dash bullet that OCR read as a stray letter: "i Review", "L Steam"
+SCHED = re.compile(r"(?<!\d)[0-2]\s*-\s*[0-2]\s*-\s*[0-2](?!\d)")
+FREQ = re.compile(r"\b(od|bd|bid|tds|tid|qid|hs|sos|stat|once daily|twice daily|thrice daily)\b", re.I)
+DUR = re.compile(r"(?:(?<![a-z])x|\bfor)\s*\.?\s*\d+[\s-]*(?:days?|weeks?|wks?|d)\b", re.I)  # "x 3 days", "1x3 days", "0x. 5 days"
+INSTR = re.compile(r"\b(after food|before food|before breakfast|after meals?|empty stomach|at night|with water)\b", re.I)
+ADVICE = re.compile(r"\b(rest|fluids?|water|diet|avoid|review|gargles?|steam|follow up|light food|ors after)\b", re.I)
+PREFIX_FORM = {"tab": "tablet", "tabs": "tablet", "taba": "tablet", "caps": "capsule", "syp": "syrup", "susp": "syrup", "inj": "injection",
+               "oint": "ointment", "drop": "drops"}
 
 
-def _iou(a: list[int], b: list[int]) -> float:
-    if len(a) != 4 or len(b) != 4:
-        return 0.0
-    iy = max(0, min(a[2], b[2]) - max(a[0], b[0]))
-    ix = max(0, min(a[3], b[3]) - max(a[1], b[1]))
-    inter = ix * iy
-    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
-    return inter / union if union > 0 else 0.0
+def _dose(line: str) -> dict:
+    s, f = SCHED.search(line), FREQ.search(line)
+    d, i = DUR.search(line), INSTR.search(line)
+    return {"frequency": (s or f).group(0).replace(" ", "") if (s or f) else "",
+            "duration": d.group(0) if d else "", "instructions": i.group(0) if i else ""}
 
 
 def _stem(name: str) -> str:
@@ -184,114 +163,84 @@ def _stem(name: str) -> str:
     return k.split()[0] if k else ""
 
 
-def _same_line(item: Item, others: list[Item]) -> Item | None:
-    best = max(others, key=lambda o: _iou(item.box_2d, o.box_2d), default=None)
-    if best and _iou(item.box_2d, best.box_2d) > .2:
-        return best
-    best = max(others, key=lambda o: fuzz.ratio(item.line_text.lower(), o.line_text.lower()), default=None)
-    return best if best and fuzz.ratio(item.line_text.lower(), best.line_text.lower()) > 60 else None
-
-
-def _prepare(item: Item, peers: list[Item], ix: DrugIndex) -> dict:
-    form = FORMS.get(item.form.lower().strip().rstrip("s"), FORMS.get(item.form.lower().strip()))
-    rec = {"name_as_read": item.name_as_read, "line": item.line_text, "form": form, "frequency": item.frequency,
-           "duration": item.duration, "instructions": item.instructions, "category": item.category,
-           "box": item.box_2d, "matched_brand": None, "composition": None, "schedule": None,
-           "candidates": [], "reasons": [], "needs_check": False}
-    ctx = {"rec": rec, "item": item, "cands": [], "reader_stems": set()}
-    if item.category != "buy" or item.kind == "none":
-        return ctx
-    if item.kind == "non_drug":
-        rec["schedule"] = "non_drug"
-        rec["needs_check"] = item.unclear
-        rec["reasons"] = ["unclear_letters"] if item.unclear else []
-        return ctx
-    pool: dict[str, dict] = {}
-    for q in [item.name_as_read, *item.alternatives] + [x for p in peers for x in (p.name_as_read, *p.alternatives)]:
-        for c in ix.candidates(q, 6, form):
-            if c["key"] not in pool or pool[c["key"]]["score"] < c["score"]:
-                pool[c["key"]] = c
-    ctx["cands"] = sorted(pool.values(), key=lambda c: -c["score"])[:8]
-    rec["candidates"] = [c["name"] for c in ctx["cands"][:4]]
-    ctx["reader_stems"] = {_stem(top[0]["name"]) for r in [item, *peers] if (top := ix.candidates(r.name_as_read, 1, form))}
-    ctx["drug"] = True
-    return ctx
-
-
-def _finalize(ctx: dict, verdict: Verdict | None, words: list[dict]) -> dict:
-    rec, item, cands, reader_stems = ctx["rec"], ctx["item"], ctx["cands"], ctx["reader_stems"]
-    if not ctx.get("drug"):
-        return rec
-    reasons, pick = [], None
-    if verdict:
-        ch = verdict.choice.strip().lower()
-        pick = next((c for c in cands if c["name"].lower() == ch), None) or \
-            next((c for c in cands if ch and fuzz.ratio(c["name"].lower(), ch) >= 95), None)
-        rec["letters_seen"] = verdict.letters_seen
-        if verdict.confidence != "high":
-            reasons.append(f"verifier_{verdict.confidence}")
-        if pick is None and ch != "none":
-            reasons.append("verifier_off_list")
-    elif cands:
-        reasons.append("not_verified")
-    if pick is None and cands and cands[0]["score"] >= 95 and len(reader_stems) == 1:
-        pick = cands[0]  # readers agree on an exact brand; verifier abstained
-    if pick is None:
-        reasons.append("no_confident_match")
-    else:
-        if pick["score"] < 85:
-            reasons.append("weak_match")
-        if len(reader_stems) > 1:
-            reasons.append("readers_disagree")
-        elif reader_stems and _stem(pick["name"]) not in reader_stems:
-            reasons.append("verifier_overrode_readers")
-        # docTR: if its letters on this line clearly favour a different candidate, flag it
-        y0, x0, y1, x1 = item.box_2d if len(item.box_2d) == 4 else (0, 0, 0, 0)
-        near = [w["text"] for w in words if y0 - 10 <= w["y"] <= y1 + 10 and x0 - 10 <= w["x"] <= x1 + 10 and len(w["text"]) >= 4]
-        if near:
-            sim = lambda c: max(fuzz.ratio(t.lower(), _stem(c["name"])) for t in near)
-            alt = max(cands, key=sim)
-            if _stem(alt["name"]) != _stem(pick["name"]) and sim(alt) >= 80 and sim(alt) - sim(pick) >= 15:
-                reasons.append(f"doctr_suggests:{alt['name']}")
-        if item.unclear and (verdict is None or verdict.confidence != "high"):
-            reasons.append("unclear_letters")
-        rec.update(matched_brand=pick["name"], composition=pick["composition"],
-                   schedule=DrugIndex.schedule(pick["composition"]), form=rec["form"] or pick["form"])
-    rec["reasons"] = reasons
-    rec["needs_check"] = bool(reasons)
-    return rec
-
-
-async def _verify(img: Image.Image, ctxs: list[dict]) -> dict[int, Verdict]:
-    """One Gemini call per page: every drug line's zoomed crop + its own candidate list."""
-    todo = [(n, c) for n, c in enumerate(ctxs) if c["cands"] and len(c["item"].box_2d) == 4]
-    if not todo:
-        return {}
-    parts: list[str | bytes] = [VERIFY_PROMPT]
-    for n, c in todo:
-        parts += [f"Line {n}:", _crop(img, c["item"].box_2d), "Candidates for line %d:\n" % n + "\n".join(f"- {x['name']}" for x in c["cands"])]
-    out = await _gemini(VERIFIER, parts, Verdicts)
-    return {v.line: v for v in out.lines}
-
-
-async def read_prescription(path: str | Path, readers: list[str] | None = None, use_doctr: bool = True) -> dict:
-    readers = readers or READERS
+def parse(text: str) -> list[dict]:
     ix = index()
-    items_out = []
-    for page_no, img in enumerate(load_pages(path)):
-        jpg = _jpeg(img)
-        doctr_task = asyncio.to_thread(doctr_words, img) if use_doctr else asyncio.sleep(0, [])
-        *reads, words = await asyncio.gather(*(_gemini(m, [jpg, READ_PROMPT], Reading) for m in readers), doctr_task)
-        primary, others = reads[0].items, [r.items for r in reads[1:]]
-        ctxs = [_prepare(it, [p for o in others if (p := _same_line(it, o))], ix) for it in primary]
-        verdicts = await _verify(img, ctxs)
-        recs = [_finalize(c, verdicts.get(n), words) for n, c in enumerate(ctxs)]
-        for r in recs:
-            r["page"] = page_no
-        items_out += recs
-    return {"items": items_out, "readers": readers, "verifier": VERIFIER, "doctr": use_doctr}
+    lines = [l.strip() for l in text.splitlines() if l.strip()]
+    mark = next((i for i, l in enumerate(lines) if RX_MARK.match(l)), None)
+    body = lines if mark is None else [RX_MARK.sub("", lines[mark])] + lines[mark + 1:]
+    need = 88 if mark is not None else 92  # no Rx marker: letterhead lines are in play, so demand a stronger match
+    items: list[dict] = []
+    for line in filter(None, body):
+        unclear = "[" in line
+        clean = NUM.sub("", line.replace("[", "").replace("]", "")).strip()
+        m = FORM_PREFIX.match(clean)
+        if m and m.end() < len(clean) and clean[m.end()].isalpha() and not clean[m.end()].isupper():
+            m = None  # "Capoten" is a brand, not "Cap. oten"; "SypAscoril" still splits
+        rest = clean[m.end():].lstrip(" .,:") if m else BULLET.sub("", clean)
+        cut = min([x.start() for x in (SCHED.search(rest), FREQ.search(rest), DUR.search(rest), INSTR.search(rest)) if x] + [len(rest)])
+        name = re.sub(r"(?<=[A-Za-z])(?=\d)", " ", rest[:cut]).strip(" -,:;")  # "Ondem4" -> "Ondem 4"
+        form = FORMS.get(PREFIX_FORM.get(m.group(1).lower(), m.group(1).lower())) if m else form_of(rest[:cut])  # "ORS sachet"
+        wordy = re.search(r"[A-Za-z]{3}", name)
+        cands = ix.candidates(name, 4, form) if wordy else []
+        top = cands[0] if cands else None
+        dose = _dose(clean)
+        if not m and ADVICE.search(rest):
+            top = None  # "Review if fever > 3 days" is advice even if a brand sounds similar
+        if not ((m or form) and wordy or (top and top["score"] >= need)):
+            last = items[-1] if items else None
+            if last and last["category"] == "buy" and any(dose.values()) and not last["frequency"]:
+                last.update({k: v for k, v in dose.items() if v})  # dose written on the line under the name
+            elif ADVICE.search(rest) or line.startswith(("-", "•", "*")):
+                items.append({"category": "advice", "line": rest.lstrip("-•* "), "name_as_read": "", "needs_check": False,
+                              "reasons": [], "candidates": []})
+            continue
+        reasons, pick = [], None
+        if not top or top["score"] < 70:
+            reasons.append("no_confident_match")
+        else:
+            pick = top
+            if top["score"] < 85:
+                reasons.append("weak_match")
+            if len(cands) > 1 and cands[1]["score"] >= top["score"] - 3 and _stem(cands[1]["name"]) != _stem(top["name"]):
+                reasons.append("similar_names")
+        if unclear:
+            reasons.append("unclear_letters")
+        items.append({"category": "buy", "line": clean, "name_as_read": name or clean, "form": form, **dose,
+                      "matched_brand": pick["name"] if pick else None, "composition": pick["composition"] if pick else None,
+                      "schedule": ix.schedule(pick["composition"]) if pick else None,
+                      "candidates": [c["name"] for c in cands if c["score"] >= 70],  # below 70 the chips are noise
+                      "reasons": reasons, "needs_check": bool(reasons)})
+    return items
 
 
-if __name__ == "__main__":  # python -m backend.rx.pipeline <file>
+def _read(path: Path) -> dict:
+    ocr = extract_text(Path(path))
+    return {"items": parse(ocr["text"]), "method": ocr["method"], "confidence": ocr["confidence"], "notes": ocr["notes"]}
+
+
+async def read_prescription(path: str | Path) -> dict:
+    return await asyncio.to_thread(_read, Path(path))  # docTR and Gemini calls block
+
+
+if __name__ == "__main__":  # self-check: python -m backend.rx.pipeline   |  full chain on a file: ... <file>
     import sys
-    print(json.dumps(asyncio.run(read_prescription(sys.argv[1])), indent=1, ensure_ascii=False))
+    if len(sys.argv) > 1:
+        print(json.dumps(_read(Path(sys.argv[1])), indent=1, ensure_ascii=False))
+        sys.exit()
+    got = parse("Dr. Specimen Sample, MBBS\nC/o: Fever x 2 days\nRx\n1. Tab. Dolo 650\n1-0-1 x 3 days, after food\n"
+                "2. Tab. [Azithral] 500\n- Plenty of fluids, rest\n~Sample~")
+    buy = [i for i in got if i["category"] == "buy"]
+    assert [i["matched_brand"] for i in buy] == ["Dolo 650 Tablet", "Azithral 500 Tablet"], buy
+    assert buy[0]["frequency"] == "1-0-1" and buy[0]["duration"] == "x 3 days" and buy[0]["instructions"] == "after food"
+    assert buy[1]["needs_check"] and "unclear_letters" in buy[1]["reasons"] and not buy[0]["needs_check"], buy
+    assert [i["line"] for i in got if i["category"] == "advice"] == ["Plenty of fluids, rest"], got
+    # docTR's real output on samples/specimen_2_cold.jpg (OCR quirks: "Aeithral", "SypAscoril", "Rolo650", "L" bullets)
+    got = parse("Dr. Specimen Sample, MBBS\nC/o: : Cold; cough, sore throot\nRx\n1. Tab, Aeithral 500\n1-0-0X3-days\n"
+                "2. Tab. Montair LC:\nD-0-1 X 5days\n3.SypAscoril LS\n2sp TRSX5 days\n4.Tab, Rolo650\nSOS for fever\n"
+                "L Steam inhalation BR\nL Warm salt water gargles\nNSamplen\nSPECIMENFORSOFTWARETESTING NOTAREALPRESCRIPTION")
+    buy = [i for i in got if i["category"] == "buy"]
+    assert [i["matched_brand"] for i in buy][:3] == ["Azithral 500 Tablet", "Montair-LC Tablet", "Ascoril LS Syrup"], buy
+    assert len(buy) == 4 and buy[3]["needs_check"], buy  # "Rolo650" must be flagged, never silently swapped
+    assert buy[0]["frequency"] == "1-0-0" and buy[0]["duration"] and buy[3]["frequency"] == "SOS", buy
+    assert len([i for i in got if i["category"] == "advice"]) == 2, got
+    print("rx parser ok")
